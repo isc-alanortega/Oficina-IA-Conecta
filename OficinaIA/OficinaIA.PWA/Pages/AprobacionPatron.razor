@@ -1,0 +1,97 @@
+@page "/aprobacion-patron/{Token}"
+@using OficinaIA.PWA.Modules.OficinaModulo.Utiles
+@using OficinaIA.Share.DtoModels.OficinaModulo
+@inject MainOficina Main
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+
+<MudContainer MaxWidth="MaxWidth.Medium" Class="mt-6 pb-8">
+    <MudPaper Elevation="6" Class="pa-5" Style="background:#0F172A; color:#F8FAFC; border:1px solid #334155; border-radius:16px;">
+        <MudText Typo="Typo.h5" Class="game-title-font" Style="font-weight:800;">👑 Despacho Móvil del Patrón — Conecta Software Oficina</MudText>
+
+        @if (_cargando)
+        {
+            <MudProgressLinear Color="Color.Warning" Indeterminate="true" Class="my-4" />
+        }
+        else if (Main.PropuestaToken == null || Main.PropuestaToken.iIdPropuesta <= 0)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-4">
+                No se encontró la propuesta solicitada o el enlace no es válido.
+            </MudAlert>
+        }
+        else
+        {
+            var p = Main.PropuestaToken;
+            <div class="mt-3">
+                <MudChip T="string" Color="Color.Warning" Size="Size.Small">@p.vchSeveridad • @p.vchCategoria</MudChip>
+                <MudChip T="string" Color="Color.Info" Size="Size.Small">@p.nvchProyecto</MudChip>
+                <MudChip T="string" Variant="Variant.Outlined" Size="Size.Small" Style="color:#E2E8F0;">@p.vchFolio</MudChip>
+            </div>
+
+            <MudText Typo="Typo.h6" Class="mt-3" Style="font-weight:800;">@p.nvchTitulo</MudText>
+            <MudText Typo="Typo.body2" Class="mt-2" Style="color:#CBD5E1; white-space:pre-line;">@p.nvchResumenEjecutivo</MudText>
+
+            <MudPaper Class="pa-3 my-4" Style="background:#1E293B; max-height:300px; overflow-y:auto; border-radius:10px;">
+                <pre style="white-space:pre-wrap; font-size:12px; color:#E2E8F0; margin:0;">@p.nvchPlanMaestroMarkdown</pre>
+            </MudPaper>
+
+            @if (_procesado || p.bTokenYaUsado || p.bTokenExpirado)
+            {
+                <MudAlert Severity="Severity.Success" Class="mt-3">
+                    Estatus actual de la orden: <strong>@p.vchEstatus</strong>. Puedes ver al agente en vivo en la Oficina Principal.
+                </MudAlert>
+            }
+            else
+            {
+                <MudTextField @bind-Value="_notaPatron" Label="Nota opcional de instrucción para el agente" Variant="Variant.Outlined" Class="mb-4" Style="background:#1E293B; border-radius:8px;" />
+
+                <MudStack Row="true" Spacing="2">
+                    <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Large"
+                               OnClick="@(() => ConfirmarAsync("APROBADO_EN_COLA"))">
+                        ✅ Confirmar Aprobación y Programar
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Warning"
+                               OnClick="@(() => ConfirmarAsync("POSPUESTO"))">
+                        ⏸️ Posponer
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Error"
+                               OnClick="@(() => ConfirmarAsync("RECHAZADO"))">
+                        ❌ Rechazar
+                    </MudButton>
+                </MudStack>
+            }
+
+            <MudButton Variant="Variant.Text" Color="Color.Info" Href="/" Class="mt-4">
+                ← Ir a ver mi Oficina en Tiempo Real
+            </MudButton>
+        }
+    </MudPaper>
+</MudContainer>
+
+@code {
+    [Parameter] public string Token { get; set; } = string.Empty;
+
+    private bool _cargando = true;
+    private bool _procesado;
+    private string _notaPatron = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Main.PostGetPorTokenAsync(Token);
+        _cargando = false;
+    }
+
+    private async Task ConfirmarAsync(string decision)
+    {
+        if (Main.PropuestaToken == null) return;
+        var res = await Main.PostSaveDecisionPatronAsync(new DtoSaveDecisionPatron
+        {
+            iIdPropuesta = Main.PropuestaToken.iIdPropuesta,
+            vchDecision = decision,
+            nvchNotaPatron = _notaPatron,
+            vchTokenPlano = Token
+        });
+        _procesado = true;
+        Snackbar.Add(res.vchMessage, Severity.Success);
+    }
+}

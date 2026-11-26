@@ -1,0 +1,34 @@
+## Conecta Software Oficina — .gitignore (.NET 10 + Blazor WASM + Seguridad de Secretos)
+
+# Secretos locales (NUNCA subir credenciales a GitHub)
+**/appsettings.Development.json
+**/appsettings.Local.json
+**/appsettings.Production.json
+*.pubxml.user
+*.publishsettings
+*.pfx
+.env
+
+# Salidas de compilación y publicación
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+[Xx]64/
+[Xx]86/
+publish/
+publish_output/
+publish_azure/
+publish_azure.zip
+
+# Cachés de Visual Studio / Rider / Cursor / VS Code
+.vs/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+*.log
+*.tmp
+node_modules/

@@ -1,0 +1,16 @@
+{
+  "name": "Conecta Software Oficina",
+  "short_name": "ConectaOficina",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#1e1b4b",
+  "theme_color": "#312e81",
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ]
+}

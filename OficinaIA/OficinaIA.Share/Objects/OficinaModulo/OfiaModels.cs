@@ -1,0 +1,126 @@
+using System;
+using System.Collections.Generic;
+
+namespace OficinaIA.Share.Objects.OficinaModulo
+{
+    /// <summary>
+    /// Configuración global de Conecta Software Oficina y datos del Patrón / Azure.
+    /// </summary>
+    public class OfiaConfiguracion
+    {
+        public int iIdConfiguracion { get; set; } = 1;
+        public string nvchEmailPatron { get; set; } = string.Empty;
+        public string nvchNombrePatron { get; set; } = "Alan (El Patrón)";
+        public string nvchUrlPublicaAzure { get; set; } = "http://localhost:5180";
+        public bool bPatrullaGlobalActiva { get; set; } = true;
+        public DateTime? dtUltimaConexionBridge { get; set; }
+        public string nvchHostBridge { get; set; } = string.Empty;
+        public DateTime dtActualizacion { get; set; } = DateTime.UtcNow;
+        public bool bBridgeLocalEnLinea { get; set; }
+        public bool bPersistenciaSqlActiva { get; set; }
+    }
+
+    /// <summary>
+    /// Estado vivo de cada uno de los 6 Agentes IA en Conecta Software Oficina.
+    /// </summary>
+    public class OfiaAgenteEstado
+    {
+        public int iIdAgente { get; set; }
+        public string vchCodigoAgente { get; set; } = string.Empty;
+        public string nvchNombreMostrar { get; set; } = string.Empty;
+        public string nvchRolCorto { get; set; } = string.Empty;
+        public string vchColorAvatar { get; set; } = "#3B82F6";
+        public string nvchProyectoObjetivo { get; set; } = string.Empty;
+        public string nvchRutaRepositorio { get; set; } = string.Empty;
+        public string vchEsquemaObjetivo { get; set; } = string.Empty;
+        public string vchZonaActual { get; set; } = "CUBICULO";
+        public int iCubiculoX { get; set; }
+        public int iCubiculoY { get; set; }
+        public int iPosX { get; set; }
+        public int iPosY { get; set; }
+        public string vchEstadoAnimacion { get; set; } = "TYPING";
+        public string nvchPensamientoActual { get; set; } = string.Empty;
+        public bool bAutonomoActivo { get; set; } = true;
+        public int iMinutosIntervaloPatrulla { get; set; } = 30;
+        public int iPresupuestoTokensDiario { get; set; } = 150000;
+        public int iTokensConsumidosHoy { get; set; }
+        public int iMotivacion { get; set; } = 95;
+        public string vchUltimoCommitEscaneado { get; set; } = string.Empty;
+        public DateTime? dtUltimaPatrulla { get; set; }
+        public DateTime dtUltimoLatido { get; set; } = DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// Propuesta de mejora, vulnerabilidad u Orden Directa generada para revisión/ejecución del Patrón.
+    /// </summary>
+    public class OfiaPropuesta
+    {
+        public int iIdPropuesta { get; set; }
+        public string vchFolio { get; set; } = string.Empty;
+        public int iIdAgenteAutor { get; set; }
+        public string vchCodigoAgente { get; set; } = string.Empty;
+        public string nvchNombreAgente { get; set; } = string.Empty;
+        public string vchColorAvatar { get; set; } = "#3B82F6";
+        public bool bValidadoPorEstratega { get; set; } = true;
+        public string nvchProyecto { get; set; } = string.Empty;
+        public string vchCategoria { get; set; } = "MEJORA_PRO";
+        public string vchSeveridad { get; set; } = "ALTA";
+        public string nvchTitulo { get; set; } = string.Empty;
+        public string nvchResumenEjecutivo { get; set; } = string.Empty;
+        public string nvchPlanMaestroMarkdown { get; set; } = string.Empty;
+        public string nvchRutaArchivoPlan { get; set; } = string.Empty;
+        public string vchHuellaDeduplicacion { get; set; } = string.Empty;
+        public string vchEstatus { get; set; } = "PENDIENTE_FIRMA_PATRON";
+        public string nvchNotaPatron { get; set; } = string.Empty;
+        public string vchRamaGit { get; set; } = string.Empty;
+        public string nvchRutaScriptSqlPendiente { get; set; } = string.Empty;
+        public bool bCompilacionExitosa { get; set; }
+        public string nvchResumenEjecucion { get; set; } = string.Empty;
+        public DateTime dtCreacion { get; set; } = DateTime.UtcNow;
+        public DateTime? dtDecisionPatron { get; set; }
+        public DateTime? dtFinEjecucion { get; set; }
+        public bool bTokenYaUsado { get; set; }
+        public bool bTokenExpirado { get; set; }
+    }
+
+    /// <summary>
+    /// Evento reciente del feed en vivo (movimientos, videojuegos, juntas, órdenes del Patrón y compilaciones).
+    /// </summary>
+    public class OfiaEventoBitacora
+    {
+        public long iIdEvento { get; set; }
+        public int iIdAgente { get; set; }
+        public string vchCodigoAgente { get; set; } = string.Empty;
+        public string nvchNombreAgente { get; set; } = string.Empty;
+        public string vchColorAvatar { get; set; } = "#3B82F6";
+        public int iIdPropuesta { get; set; }
+        public string vchTipoEvento { get; set; } = string.Empty;
+        public string nvchMensajeCorto { get; set; } = string.Empty;
+        public DateTime dtFecha { get; set; } = DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// Respuesta simple con constructor sin parámetros compatible con IValidaServicioService de EngramaCoreStandar.
+    /// </summary>
+    public class OfiaOperacionResult
+    {
+        public bool bExito { get; set; } = true;
+        public string vchEstado { get; set; } = "OK";
+    }
+
+    /// <summary>
+    /// Fotografía completa en tiempo real de Conecta Software Oficina.
+    /// </summary>
+    public class OfiaSnapshotOficina
+    {
+        public OfiaConfiguracion Configuracion { get; set; } = new();
+        public List<OfiaAgenteEstado> Agentes { get; set; } = new();
+        public List<OfiaPropuesta> Propuestas { get; set; } = new();
+        public List<OfiaEventoBitacora> EventosRecientes { get; set; } = new();
+        public int iCarpetasPendientesPatron { get; set; }
+        public int iVulnerabilidadesAbiertas { get; set; }
+        public int iTrabajosEnEjecucion { get; set; }
+        public int iTrabajosCompletados { get; set; }
+        public int iAgentesEnVideojuegos { get; set; }
+    }
+}
