@@ -1,0 +1,302 @@
+using EngramaCoreStandar.Results;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Configuration;
+using OficinaIA.API.EngramaLevels.Domain.Interfaces;
+using OficinaIA.API.EngramaLevels.Infrastructure.Entity.OficinaModulo;
+using OficinaIA.API.EngramaLevels.Infrastructure.Interfaces;
+using OficinaIA.API.Hubs;
+using OficinaIA.API.Services;
+using OficinaIA.Share.DtoModels.OficinaModulo;
+using OficinaIA.Share.Objects.OficinaModulo;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace OficinaIA.API.EngramaLevels.Domain.Core
+{
+    public class CursorOficinaDomain : IOficinaDomain
+    {
+        private readonly IOficinaRepository _repo;
+        private readonly IHubContext<OficinaHub> _hub;
+        private readonly AutonomousPatrolTrigger _patrolTrigger;
+        private readonly BossSmtpNotificationService _emailService;
+        private readonly OfiaCampusStore _campus;
+        private readonly IConfiguration _config;
+
+        public CursorOficinaDomain(
+            IOficinaRepository repo,
+            IHubContext<OficinaHub> hub,
+            AutonomousPatrolTrigger patrolTrigger,
+            BossSmtpNotificationService emailService,
+            OfiaCampusStore campus,
+            IConfiguration config)
+        {
+            _repo = repo;
+            _hub = hub;
+            _patrolTrigger = patrolTrigger;
+            _emailService = emailService;
+            _campus = campus;
+            _config = config;
+        }
+
+        public async Task<Response<OfiaSnapshotOficina>> GetSnapshotOficinaAsync(DtoGetEstadoOficina dto)
+        {
+            try
+            {
+                var id = dto?.iIdOficina ?? 0;
+                var campus = dto?.bCampus ?? false;
+                if (id <= 0) campus = true;
+                var snap = _campus.Build(id, campus, dto?.iTopEventos > 0 ? dto.iTopEventos : 35);
+                return new Response<OfiaSnapshotOficina> { IsSuccess = true, Data = snap, Message = "OK" };
+            }
+            catch (Exception ex)
+            {
+                return Response<OfiaSnapshotOficina>.BadResult(ex.Message, new OfiaSnapshotOficina());
+            }
+        }
+
+        public async Task<Response<OfiaConfiguracion>> SaveConfiguracionAsync(DtoSaveConfiguracionOficina dto)
+        {
+            try
+            {
+                var req = new spSaveOfiaConfiguracion.Request
+                {
+                    nvchEmailPatron = dto.nvchEmailPatron?.Trim() ?? string.Empty,
+                    nvchNombrePatron = string.IsNullOrWhiteSpace(dto.nvchNombrePatron) ? "Alan (El Patrón)" : dto.nvchNombrePatron.Trim(),
+                    nvchUrlPublicaAzure = string.IsNullOrWhiteSpace(dto.nvchUrlPublicaAzure) ? "http://localhost:5180" : dto.nvchUrlPublicaAzure.Trim(),
+                    bPatrullaGlobalActiva = dto.bPatrullaGlobalActiva
+                };
+
+                var (ok, msg) = await _repo.SaveConfiguracionAsync(req);
+                if (!dto.bPatrullaGlobalActiva)
+                {
+                    var agentes = await _repo.GetAgentesAsync();
+                    foreach (var ag in agentes)
+                    {
+                        await _repo.SaveAgenteEstadoAsync(new spSaveOfiaAgenteEstado.Request
+                        {
+                            vchCodigoAgente = ag.vchCodigoAgente,
+                            vchZonaActual = "SALA_VIDEOJUEGOS",
+                            vchEstadoAnimacion = "PLAYING_GAMES",
+                            nvchPensamientoActual = "¡Hora libre en la Sala Gamer recargando energía al 100%! 🎮⚡"
+                        }, 100);
+                    }
+                }
+
+                await EmitirSnapshotTiempoRealAsync();
+                var cfg = await _repo.GetConfiguracionAsync();
+                return new Response<OfiaConfiguracion> { IsSuccess = ok, Data = cfg, Message = msg };
+            }
+            catch (Exception ex)
+            {
+                return Response<OfiaConfiguracion>.BadResult(ex.Message, new OfiaConfiguracion());
+            }
+        }
+
+        public async Task<Response<OfiaAgenteEstado>> SaveConfigAgenteAsync(DtoSaveConfigAgente dto)
+        {
+            try
+            {
+                var zona = dto.bAutonomoActivo ? "CUBICULO" : "SALA_VIDEOJUEGOS";
+                var anim = dto.bAutonomoActivo ? "TYPING" : "PLAYING_GAMES";
+                var texto = dto.bAutonomoActivo
+                    ? $"Patrullaje autónomo activo (cada {dto.iMinutosIntervaloPatrulla} min)."
+                    : "Jugando maquinitas en la Sala Gamer para motivarse 🎮🔥 (+100% energía)";
+
+                await _repo.SaveAgenteEstadoAsync(new spSaveOfiaAgenteEstado.Request
+                {
+                    vchCodigoAgente = dto.vchCodigoAgente,
+                    vchZonaActual = zona,
+                    vchEstadoAnimacion = anim,
+                    nvchPensamientoActual = texto,
+                    bAutonomoActivo = dto.bAutonomoActivo,
+                    iMinutosIntervaloPatrulla = Math.Max(5, dto.iMinutosIntervaloPatrulla)
+                }, dto.bAutonomoActivo ? null : 100);
+
+                await EmitirSnapshotTiempoRealAsync();
+                var ag = (await _repo.GetAgentesAsync()).FirstOrDefault(x => x.vchCodigoAgente == dto.vchCodigoAgente) ?? new OfiaAgenteEstado();
+                return new Response<OfiaAgenteEstado> { IsSuccess = true, Data = ag, Message = "Configuración del agente actualizada." };
+            }
+            catch (Exception ex)
+            {
+                return Response<OfiaAgenteEstado>.BadResult(ex.Message, new OfiaAgenteEstado());
+            }
+        }
+
+        public async Task<Response<OfiaOperacionResult>> ForzarPatrullaAsync(DtoForzarPatrulla dto)
+        {
+            _campus.MarcarSinHallazgo(dto?.iIdOficina > 0 ? dto.iIdOficina : 2);
+            await EmitirSnapshotTiempoRealAsync();
+            return new Response<OfiaOperacionResult>
+            {
+                IsSuccess = true,
+                Data = new OfiaOperacionResult { bExito = true, vchEstado = "SIN_HALLAZGO" },
+                Message = "Sin hallazgo nuevo. No se inventó trabajo."
+            };
+        }
+
+        public async Task<Response<OfiaOperacionResult>> AsignarOrdenDirectaPatronAsync(DtoOrdenDirectaPatron dto)
+        {
+            if (string.IsNullOrWhiteSpace(dto?.nvchInstruccion))
+                return Response<OfiaOperacionResult>.BadResult("Escribe qué tarea quieres asignarle al agente, Patrón.", new OfiaOperacionResult { bExito = false });
+
+            var codigo = string.IsNullOrWhiteSpace(dto.vchCodigoAgente) ? "agente-conectanegocios" : dto.vchCodigoAgente.Trim();
+            var oficina = dto.iIdOficina > 0 ? dto.iIdOficina : 2;
+            var titulo = string.IsNullOrWhiteSpace(dto.nvchTituloCorto) ? dto.nvchInstruccion.Trim() : dto.nvchTituloCorto.Trim();
+            if (titulo.Length > 72) titulo = titulo[..72];
+            var destino = dto.iIdOficinaDestino > 0 ? dto.iIdOficinaDestino : oficina;
+            var prop = _campus.CrearPropuesta(oficina, codigo, titulo, dto.nvchInstruccion.Trim(), dto.vchModalidad ?? "PLAN_MAESTRO", destino);
+            foreach (var correo in _campus.CorreosDe(prop.iIdOficinaDestino))
+            {
+                await _emailService.EnviarPropuestaAlPatronAsync(correo, "", _config["OficinaIA:UrlPublica"] ?? "http://localhost:5280",
+                    prop.vchFolio, prop.nvchNombreAgente, prop.nvchProyecto, prop.vchCategoria, prop.vchSeveridad, prop.nvchTitulo, prop.nvchResumenEjecutivo, "");
+            }
+            await EmitirSnapshotTiempoRealAsync();
+
+            return new Response<OfiaOperacionResult>
+            {
+                IsSuccess = true,
+                Data = new OfiaOperacionResult { bExito = true, vchEstado = prop.vchEstatus },
+                Message = $"Carpeta {prop.vchFolio} en la oficina {prop.iIdOficinaDestino}."
+            };
+        }
+
+        public async Task<Response<List<OfiaPropuesta>>> GetPropuestasAsync(DtoGetPropuestas dto)
+        {
+            var list = await _repo.GetPropuestasAsync(dto?.vchEstatus ?? string.Empty);
+            return new Response<List<OfiaPropuesta>> { IsSuccess = true, Data = list, Message = "OK" };
+        }
+
+        public async Task<Response<OfiaPropuesta>> GetPropuestaPorTokenAsync(DtoGetPropuestaPorToken dto)
+        {
+            if (string.IsNullOrWhiteSpace(dto?.vchTokenPlano))
+                return Response<OfiaPropuesta>.BadResult("Token vacío.", new OfiaPropuesta());
+
+            var hash = ComputeSha256(dto.vchTokenPlano.Trim());
+            var prop = await _repo.GetPropuestaPorTokenAsync(hash);
+            if (prop == null)
+                return Response<OfiaPropuesta>.BadResult("No se encontró ninguna propuesta asociada a este enlace.", new OfiaPropuesta());
+
+            return new Response<OfiaPropuesta> { IsSuccess = true, Data = prop, Message = "OK" };
+        }
+
+        public async Task<Response<OfiaPropuesta>> SaveDecisionPatronAsync(DtoSaveDecisionPatron dto)
+        {
+            try
+            {
+                var decision = NormalizarDecision(dto.vchDecision);
+                var ok = _campus.Decidir(dto.iIdPropuesta, decision, dto.nvchNotaPatron ?? string.Empty);
+                if (!ok)
+                    return Response<OfiaPropuesta>.BadResult("No está en OFIA.", new OfiaPropuesta());
+                await EmitirSnapshotTiempoRealAsync();
+                return new Response<OfiaPropuesta> { IsSuccess = true, Data = new OfiaPropuesta { iIdPropuesta = dto.iIdPropuesta, vchEstatus = decision }, Message = "Decisión guardada en OFIA." };
+            }
+            catch (Exception ex)
+            {
+                return Response<OfiaPropuesta>.BadResult(ex.Message, new OfiaPropuesta());
+            }
+        }
+
+        public async Task<Response<OfiaPropuesta>> ReclamarTrabajoBridgeAsync(DtoBridgeLatido dto)
+        {
+            var oficinaReclamo = dto?.iIdOficina > 0 ? dto.iIdOficina : 2;
+            if (!_campus.LlaveValida(oficinaReclamo, dto?.vchBridgeSecret))
+                return Response<OfiaPropuesta>.BadResult("Llave de otra oficina o inválida.", new OfiaPropuesta());
+
+            var claim = _campus.Reclamar(oficinaReclamo);
+            if (claim == null)
+                return new Response<OfiaPropuesta> { IsSuccess = false, Data = new OfiaPropuesta(), Message = "Sin tareas de esta oficina." };
+            await EmitirSnapshotTiempoRealAsync();
+            return new Response<OfiaPropuesta> { IsSuccess = true, Data = claim, Message = "Trabajo de esta oficina." };
+        }
+
+        public async Task<Response<OfiaOperacionResult>> ReportarResultadoBridgeAsync(DtoBridgeReporteEjecucion dto)
+        {
+            var oficina = dto?.iIdOficina > 0 ? dto.iIdOficina : 2;
+            if (!_campus.LlaveValida(oficina, dto?.vchBridgeSecret))
+                return Response<OfiaOperacionResult>.BadResult("Llave de otra oficina o inválida.", new OfiaOperacionResult { bExito = false });
+
+            _campus.Reportar(oficina, dto!.iIdPropuesta, dto.vchEstatus, dto.vchRamaGit, dto.nvchRutaWorktree, dto.nvchRutaScriptSqlPendiente, dto.bCompilacionExitosa, dto.nvchResumenEjecucion);
+            if (!string.IsNullOrWhiteSpace(dto.vchCodigoAgente))
+                _campus.Latido(oficina, "", new[] { new OfiaAgenteEstado { vchCodigoAgente = dto.vchCodigoAgente, vchZonaActual = dto.vchZonaActual, vchEstadoAnimacion = dto.vchEstadoAnimacion, nvchPensamientoActual = dto.nvchPensamientoActual } });
+
+            await EmitirSnapshotTiempoRealAsync();
+            return new Response<OfiaOperacionResult> { IsSuccess = true, Data = new OfiaOperacionResult(), Message = "Progreso reportado." };
+        }
+
+        public async Task<Response<OfiaOperacionResult>> RegistrarLatidoBridgeAsync(DtoBridgeLatido dto)
+        {
+            var oficina = dto?.iIdOficina > 0 ? dto.iIdOficina : 2;
+            if (!_campus.LlaveValida(oficina, dto?.vchBridgeSecret))
+                return Response<OfiaOperacionResult>.BadResult("Llave de otra oficina o inválida.", new OfiaOperacionResult { bExito = false });
+
+            _campus.Latido(oficina, dto?.nvchHostBridge ?? "", dto?.Agentes);
+            await _campus.PersistirLatidoAsync(oficina, dto?.nvchHostBridge ?? "", dto?.Agentes ?? new());
+            await EmitirSnapshotTiempoRealAsync();
+            return new Response<OfiaOperacionResult> { IsSuccess = true, Data = new OfiaOperacionResult(), Message = "Latido de esta oficina." };
+        }
+
+        public async Task<Response<OfiaMensaje>> EnviarMensajeAsync(DtoMensajeOficina dto)
+        {
+            if (string.IsNullOrWhiteSpace(dto?.nvchTexto))
+                return Response<OfiaMensaje>.BadResult("Escribe el mensaje.", new OfiaMensaje());
+            var msg = _campus.EnviarMensaje(dto.iIdOficinaOrigen, dto.vchCodigoAgente, dto.iIdOficinaDestino, dto.nvchTexto.Trim());
+            await EmitirSnapshotTiempoRealAsync();
+            return new Response<OfiaMensaje> { IsSuccess = true, Data = msg, Message = "Mensaje enviado a la otra oficina." };
+        }
+
+        public async Task EmitirSnapshotTiempoRealAsync()
+        {
+            await _hub.Clients.Group("ofia-1").SendAsync("SnapshotOficina", _campus.Build(1, false, 24));
+            await _hub.Clients.Group("ofia-2").SendAsync("SnapshotOficina", _campus.Build(2, false, 24));
+            await _hub.Clients.Group("ofia-todas").SendAsync("SnapshotOficina", _campus.Build(0, true, 24));
+            await _hub.Clients.All.SendAsync("SnapshotOficina", _campus.Build(0, true, 24));
+        }
+
+        private async Task<OfiaSnapshotOficina> ConstruirSnapshotInternoAsync(int topEventos)
+        {
+            var cfg = await _repo.GetConfiguracionAsync();
+            var agentes = await _repo.GetAgentesAsync();
+            var propuestas = await _repo.GetPropuestasAsync();
+            var eventos = await _repo.GetEventosRecientesAsync(topEventos);
+
+            return new OfiaSnapshotOficina
+            {
+                Configuracion = cfg,
+                Agentes = agentes,
+                Propuestas = propuestas,
+                EventosRecientes = eventos,
+                iCarpetasPendientesPatron = propuestas.Count(p => p.vchEstatus == "PENDIENTE_FIRMA_PATRON"),
+                iVulnerabilidadesAbiertas = propuestas.Count(p => p.vchCategoria == "VULNERABILIDAD" && p.vchEstatus != "RECHAZADO" && p.vchEstatus != "APLICADO_MERGE"),
+                iTrabajosEnEjecucion = propuestas.Count(p => p.vchEstatus is "APROBADO_EN_COLA" or "PROGRAMANDO_WORKTREE"),
+                iTrabajosCompletados = propuestas.Count(p => p.vchEstatus == "COMPILADO_LISTO"),
+                iAgentesEnVideojuegos = agentes.Count(a => a.vchZonaActual == "SALA_VIDEOJUEGOS")
+            };
+        }
+
+        private bool ValidarBridgeSecret(string? provided)
+        {
+            var expected = _config["OficinaIA:BridgeSharedSecret"] ?? "OFIA-LOCAL-BRIDGE-2026";
+            return string.Equals(provided ?? string.Empty, expected, StringComparison.Ordinal);
+        }
+
+        private static string NormalizarDecision(string? raw)
+        {
+            return (raw?.Trim().ToUpperInvariant()) switch
+            {
+                "APROBADO_EN_COLA" or "APROBAR" => "APROBADO_EN_COLA",
+                "RECHAZADO" or "RECHAZAR" => "RECHAZADO",
+                _ => "POSPUESTO"
+            };
+        }
+
+        public static string ComputeSha256(string input)
+        {
+            var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(input));
+            return Convert.ToHexString(bytes).ToLowerInvariant();
+        }
+    }
+}

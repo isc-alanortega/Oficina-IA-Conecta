@@ -1,8 +1,12 @@
+using System.Collections.Generic;
+
 namespace OficinaIA.Share.DtoModels.OficinaModulo
 {
     public class DtoGetEstadoOficina
     {
         public int iTopEventos { get; set; } = 35;
+        public int iIdOficina { get; set; }
+        public bool bCampus { get; set; }
     }
 
     public class DtoSaveConfiguracionOficina
@@ -22,6 +26,7 @@ namespace OficinaIA.Share.DtoModels.OficinaModulo
 
     public class DtoForzarPatrulla
     {
+        public int iIdOficina { get; set; }
         public string vchCodigoAgente { get; set; } = string.Empty;
     }
 
@@ -31,6 +36,8 @@ namespace OficinaIA.Share.DtoModels.OficinaModulo
     /// </summary>
     public class DtoOrdenDirectaPatron
     {
+        public int iIdOficina { get; set; }
+        public int iIdOficinaDestino { get; set; }
         public string vchCodigoAgente { get; set; } = "agente-geoconecta";
         public string nvchTituloCorto { get; set; } = string.Empty;
         public string nvchInstruccion { get; set; } = string.Empty;
@@ -60,12 +67,23 @@ namespace OficinaIA.Share.DtoModels.OficinaModulo
 
     public class DtoBridgeLatido
     {
+        public int iIdOficina { get; set; }
         public string nvchHostBridge { get; set; } = string.Empty;
         public string vchBridgeSecret { get; set; } = string.Empty;
+        public List<OficinaIA.Share.Objects.OficinaModulo.OfiaAgenteEstado> Agentes { get; set; } = new();
+    }
+
+    public class DtoMensajeOficina
+    {
+        public int iIdOficinaOrigen { get; set; } = 2;
+        public string vchCodigoAgente { get; set; } = "agente-santiagoia";
+        public int iIdOficinaDestino { get; set; } = 1;
+        public string nvchTexto { get; set; } = string.Empty;
     }
 
     public class DtoBridgeReporteEjecucion
     {
+        public int iIdOficina { get; set; }
         public string vchBridgeSecret { get; set; } = string.Empty;
         public int iIdPropuesta { get; set; }
         public string vchCodigoAgente { get; set; } = string.Empty;

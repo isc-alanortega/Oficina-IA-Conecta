@@ -406,6 +406,7 @@
     {
         await Main.PostGetEstadoAsync();
         await ConectarSignalRAsync();
+        await EmpujarEscenaAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -414,7 +415,14 @@
         {
             _dotNetRef = DotNetObjectReference.Create(this);
             await InicializarMotorVisualConReintentoAsync();
+            await EmpujarEscenaAsync();
         }
+    }
+
+    private async Task EmpujarEscenaAsync()
+    {
+        if (!_escenaLista) return;
+        try { await JS.InvokeVoidAsync($"{EngineName}.updateState", Main.Snapshot); } catch { }
     }
 
     private async Task InicializarMotorVisualConReintentoAsync()

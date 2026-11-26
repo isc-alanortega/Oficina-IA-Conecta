@@ -20,12 +20,54 @@ namespace OficinaIA.Share.Objects.OficinaModulo
         public bool bPersistenciaSqlActiva { get; set; }
     }
 
+    public class OfiaOficina
+    {
+        public int iIdOficina { get; set; }
+        public string nvchNombre { get; set; } = string.Empty;
+        public string nvchDueno { get; set; } = string.Empty;
+        public string nvchHost { get; set; } = string.Empty;
+        public string nvchRaizProyectos { get; set; } = string.Empty;
+        public string vchRuntime { get; set; } = "cursor";
+        public string vchBridgeSharedKeyHash { get; set; } = string.Empty;
+        public string nvchAvatarPatron { get; set; } = string.Empty;
+        public DateTime? dtUltimoLatido { get; set; }
+        public string nvchUrlPublica { get; set; } = string.Empty;
+        public string nvchUltimoError { get; set; } = string.Empty;
+        public string nvchMotivoEscritorio { get; set; } = string.Empty;
+        public bool bEnPausa { get; set; } = true;
+        public bool bPuenteVivo { get; set; }
+    }
+
+    public class OfiaOficinaCorreo
+    {
+        public int iIdOficina { get; set; }
+        public string nvchEmail { get; set; } = string.Empty;
+        public bool bRecibePropuestas { get; set; } = true;
+        public bool bRecibeDeLaOtraOficina { get; set; }
+    }
+
+    public class OfiaMensaje
+    {
+        public int iIdMensaje { get; set; }
+        public int iIdOficinaOrigen { get; set; }
+        public int iIdAgenteOrigen { get; set; }
+        public int iIdOficinaDestino { get; set; }
+        public int iIdAgenteDestino { get; set; }
+        public int iIdPropuesta { get; set; }
+        public string nvchTexto { get; set; } = string.Empty;
+        public DateTime dtFecha { get; set; } = DateTime.UtcNow;
+        public bool bLeido { get; set; }
+    }
+
     /// <summary>
-    /// Estado vivo de cada uno de los 6 Agentes IA en Conecta Software Oficina.
+    /// Estado vivo de cada agente. iIdOficina separa la oficina de Alan de la de Magdaleno.
     /// </summary>
     public class OfiaAgenteEstado
     {
         public int iIdAgente { get; set; }
+        public int iIdOficina { get; set; }
+        public string nvchHostOficina { get; set; } = string.Empty;
+        public bool bSoloLectura { get; set; }
         public string vchCodigoAgente { get; set; } = string.Empty;
         public string nvchNombreMostrar { get; set; } = string.Empty;
         public string nvchRolCorto { get; set; } = string.Empty;
@@ -58,6 +100,9 @@ namespace OficinaIA.Share.Objects.OficinaModulo
         public int iIdPropuesta { get; set; }
         public string vchFolio { get; set; } = string.Empty;
         public int iIdAgenteAutor { get; set; }
+        public int iIdOficinaAutor { get; set; }
+        public int iIdOficinaDestino { get; set; }
+        public bool bCompartida { get; set; }
         public string vchCodigoAgente { get; set; } = string.Empty;
         public string nvchNombreAgente { get; set; } = string.Empty;
         public string vchColorAvatar { get; set; } = "#3B82F6";
@@ -73,6 +118,7 @@ namespace OficinaIA.Share.Objects.OficinaModulo
         public string vchEstatus { get; set; } = "PENDIENTE_FIRMA_PATRON";
         public string nvchNotaPatron { get; set; } = string.Empty;
         public string vchRamaGit { get; set; } = string.Empty;
+        public string nvchRutaWorktree { get; set; } = string.Empty;
         public string nvchRutaScriptSqlPendiente { get; set; } = string.Empty;
         public bool bCompilacionExitosa { get; set; }
         public string nvchResumenEjecucion { get; set; } = string.Empty;
@@ -89,6 +135,7 @@ namespace OficinaIA.Share.Objects.OficinaModulo
     public class OfiaEventoBitacora
     {
         public long iIdEvento { get; set; }
+        public int iIdOficina { get; set; }
         public int iIdAgente { get; set; }
         public string vchCodigoAgente { get; set; } = string.Empty;
         public string nvchNombreAgente { get; set; } = string.Empty;
@@ -114,9 +161,18 @@ namespace OficinaIA.Share.Objects.OficinaModulo
     public class OfiaSnapshotOficina
     {
         public OfiaConfiguracion Configuracion { get; set; } = new();
+        public List<OfiaOficina> Oficinas { get; set; } = new();
         public List<OfiaAgenteEstado> Agentes { get; set; } = new();
         public List<OfiaPropuesta> Propuestas { get; set; } = new();
         public List<OfiaEventoBitacora> EventosRecientes { get; set; } = new();
+        public List<OfiaMensaje> Mensajes { get; set; } = new();
+        public int iIdOficinaVista { get; set; }
+        public bool bCampus { get; set; }
+        public bool bEnPausa { get; set; } = true;
+        public string nvchRaizVisible { get; set; } = string.Empty;
+        public string nvchEstadoPuente { get; set; } = string.Empty;
+        public string nvchEstadoRunner { get; set; } = string.Empty;
+        public string nvchMotivoEscritorio { get; set; } = string.Empty;
         public int iCarpetasPendientesPatron { get; set; }
         public int iVulnerabilidadesAbiertas { get; set; }
         public int iTrabajosEnEjecucion { get; set; }

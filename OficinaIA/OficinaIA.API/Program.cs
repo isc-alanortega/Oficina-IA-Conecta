@@ -1,5 +1,6 @@
 using EngramaCoreStandar.Extensions;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.FileProviders;
 using OficinaIA.API.EngramaLevels.Domain.Core;
 using OficinaIA.API.EngramaLevels.Domain.Interfaces;
 using OficinaIA.API.EngramaLevels.Infrastructure.Interfaces;
@@ -37,9 +38,9 @@ builder.Services.AddScoped<ITestRepository, TestRepository>();
 builder.Services.AddSingleton<OficinaLiveStateService>();
 builder.Services.AddSingleton<AutonomousPatrolTrigger>();
 builder.Services.AddScoped<IOficinaRepository, OficinaRepository>();
-builder.Services.AddScoped<IOficinaDomain, OficinaDomain>();
 builder.Services.AddScoped<BossSmtpNotificationService>();
-builder.Services.AddHostedService<AutonomousPatrolHostedService>();
+builder.Services.AddSingleton<OfiaCampusStore>();
+builder.Services.AddScoped<IOficinaDomain, CursorOficinaDomain>();
 
 builder.Services.AddEngramaDependenciesAPI();
 
@@ -71,6 +72,12 @@ app.UseCors(x => x
 app.UseHttpsRedirection();
 app.UseBlazorFrameworkFiles();
 app.UseStaticFiles();
+var vistaCursor = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", "..", "cursor", "vista"));
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(vistaCursor),
+    RequestPath = "/js/cursor"
+});
 app.UseWebSockets();
 app.UseAuthorization();
 

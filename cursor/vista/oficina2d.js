@@ -1,0 +1,376 @@
+/**
+ * Motor Gráfico Top-Down 2D en Tiempo Real (60 FPS) — OficinaIA (Vista aérea de la Oficina del Patrón y sus 6 Agentes)
+ */
+window.oficina2DEngine = (() => {
+    let canvas = null;
+    let ctx = null;
+    let dotNetRef = null;
+    let animId = null;
+    let tick = 0;
+
+    const WORLD_W = 1100;
+    const WORLD_H = 640;
+
+    const ZONES = [
+        { id: "ALA_MAG", x: 16, y: 8, w: 424, h: 616, title: "Oficina de Magdaleno", bg: "#1D4ED8", border: "#93C5FD", oficina: 2 },
+        { id: "ALA_ALAN", x: 660, y: 8, w: 424, h: 616, title: "Oficina de Alan", bg: "#6D28D9", border: "#C4B5FD", oficina: 1 },
+        { id: "OFICINA_MAG", x: 32, y: 16, w: 392, h: 188, title: "Mini oficina de Magdaleno", bg: "#134E4A", border: "#14B8A6", oficina: 2 },
+        { id: "OFICINA_ALAN", x: 676, y: 16, w: 392, h: 188, title: "Mini oficina de Alan", bg: "#78350F", border: "#F59E0B", oficina: 1 },
+        { id: "SALA_JUNTAS", x: 452, y: 150, w: 196, h: 340, title: "Sala común", bg: "#E0F2FE", border: "#0284C7" }
+    ];
+
+    let sprites = {};
+    let vista = 2;
+    let campus = false;
+    let foldersByOffice = { 1: 0, 2: 0 };
+    const BOSSES = [
+        { oficina: 2, zone: "OFICINA_MAG", name: "Magdaleno", x: 228, y: 70, color: "#0F766E" },
+        { oficina: 1, zone: "OFICINA_ALAN", name: "Alan", x: 872, y: 70, color: "#B45309" }
+    ];
+
+    function oficinaVisible(id) {
+        return campus || vista === id;
+    }
+
+    function init(canvasId, netRef, initialSnapshot) {
+        canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        ctx = canvas.getContext("2d");
+        dotNetRef = netRef;
+        canvas.width = WORLD_W;
+        canvas.height = WORLD_H;
+
+        canvas.onclick = handleCanvasClick;
+
+        if (initialSnapshot) {
+            updateState(initialSnapshot);
+        }
+
+        if (animId) cancelAnimationFrame(animId);
+        loop();
+    }
+
+    function updateState(snapshot) {
+        if (!snapshot) return;
+        vista = snapshot.iIdOficinaVista ?? snapshot.IIdOficinaVista ?? 2;
+        campus = !!(snapshot.bCampus ?? snapshot.BCampus);
+        const props = snapshot.propuestas || snapshot.Propuestas || [];
+        foldersByOffice = { 1: 0, 2: 0 };
+        props.forEach(p => {
+            const dest = p.iIdOficinaDestino ?? p.IIdOficinaDestino;
+            const est = p.vchEstatus || p.VchEstatus || "";
+            if (est === "PENDIENTE_FIRMA_PATRON" && (dest === 1 || dest === 2)) foldersByOffice[dest]++;
+        });
+        const list = snapshot.agentes || snapshot.Agentes || [];
+        const seen = new Set();
+
+        list.forEach(a => {
+            const code = `${a.iIdOficina || 0}:${a.vchCodigoAgente}`;
+            seen.add(code);
+            const targetX = a.iPosX || 180;
+            const targetY = a.iPosY || 180;
+
+            if (!sprites[code]) {
+                sprites[code] = {
+                    code,
+                    name: a.nvchRolCorto || a.nvchNombreMostrar,
+                    role: a.nvchRolCorto,
+                    color: a.vchColorAvatar || "#3B82F6",
+                    x: targetX,
+                    y: targetY,
+                    tx: targetX,
+                    ty: targetY,
+                    anim: a.vchEstadoAnimacion || "TYPING",
+                    thought: "",
+                    active: a.bAutonomoActivo !== false
+                };
+            } else {
+                sprites[code].name = a.nvchNombreMostrar;
+                sprites[code].color = a.vchColorAvatar || "#3B82F6";
+                sprites[code].tx = targetX;
+                sprites[code].ty = targetY;
+                sprites[code].anim = a.vchEstadoAnimacion || "TYPING";
+                sprites[code].thought = "";
+                sprites[code].name = a.nvchRolCorto || a.nvchNombreMostrar;
+                sprites[code].active = a.bAutonomoActivo !== false;
+            }
+        });
+        Object.keys(sprites).forEach(k => { if (!seen.has(k)) delete sprites[k]; });
+    }
+
+    function handleCanvasClick(evt) {
+        if (!canvas || !dotNetRef) return;
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = WORLD_W / rect.width;
+        const scaleY = WORLD_H / rect.height;
+        const mx = (evt.clientX - rect.left) * scaleX;
+        const my = (evt.clientY - rect.top) * scaleY;
+
+        // 1. Check click on any Agent ("Monito")
+        for (const key of Object.keys(sprites)) {
+            const s = sprites[key];
+            const dist = Math.hypot(mx - s.x, my - s.y);
+            if (dist <= 30) {
+                dotNetRef.invokeMethodAsync("OnAgenteClickedFromCanvas", key);
+                return;
+            }
+        }
+
+        const boss = ZONES.find(z => z.oficina && oficinaVisible(z.oficina) && mx >= z.x && mx <= z.x + z.w && my >= z.y && my <= z.y + z.h);
+        if (boss) dotNetRef.invokeMethodAsync("OnOficinaPatronClickedFromCanvas");
+    }
+
+    function loop() {
+        tick++;
+        stepPhysics();
+        render();
+        animId = requestAnimationFrame(loop);
+    }
+
+    function stepPhysics() {
+        for (const key of Object.keys(sprites)) {
+            const s = sprites[key];
+            const dx = s.tx - s.x;
+            const dy = s.ty - s.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 1.8) {
+                const speed = Math.min(3.4, dist * 0.09 + 1.1);
+                s.x += (dx / dist) * speed;
+                s.y += (dy / dist) * speed;
+                s.walking = true;
+            } else {
+                s.x = s.tx;
+                s.y = s.ty;
+                s.walking = false;
+            }
+        }
+    }
+
+    function render() {
+        if (!ctx) return;
+
+        // Floor background + subtle blueprint grid
+        ctx.fillStyle = "#0B1120";
+        ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.06)";
+        ctx.lineWidth = 1;
+        for (let gx = 0; gx < WORLD_W; gx += 32) {
+            ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, WORLD_H); ctx.stroke();
+        }
+        for (let gy = 0; gy < WORLD_H; gy += 32) {
+            ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(WORLD_W, gy); ctx.stroke();
+        }
+
+        // Central corridors carpet
+        ctx.fillStyle = "rgba(30, 41, 59, 0.55)";
+        ctx.fillRect(312, 140, 72, 465);
+        ctx.fillRect(720, 140, 68, 465);
+
+        // Draw Rooms & Furniture
+        ZONES.forEach(z => { if (!z.oficina || oficinaVisible(z.oficina)) drawZone(z); });
+        drawFurniture();
+        BOSSES.filter(b => oficinaVisible(b.oficina)).forEach(drawBoss);
+
+        // Draw Agents sorted by Y (depth illusion)
+        const ordered = Object.values(sprites).sort((a, b) => a.y - b.y);
+        ordered.forEach(s => drawAgent(s));
+    }
+
+    function drawZone(z) {
+        ctx.save();
+        if (z.glow) {
+            ctx.shadowColor = z.border;
+            ctx.shadowBlur = 14;
+        }
+        roundRect(ctx, z.x, z.y, z.w, z.h, 12);
+        ctx.fillStyle = z.bg;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = z.border;
+        ctx.stroke();
+
+        // Header strip
+        ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+        roundRect(ctx, z.x + 6, z.y + 6, z.w - 12, 24, 6);
+        ctx.fill();
+
+        ctx.fillStyle = "#F8FAFC";
+        ctx.font = "bold 11.5px 'Segoe UI', sans-serif";
+        ctx.fillText(z.title, z.x + 14, z.y + 22);
+        ctx.restore();
+    }
+
+    function drawBoss(b) {
+        const count = foldersByOffice[b.oficina] || 0;
+        ctx.fillStyle = b.oficina === 2 ? "#115E59" : "#78350F";
+        roundRect(ctx, b.x - 70, b.y + 28, 150, 36, 8);
+        ctx.fill();
+        ctx.strokeStyle = b.color;
+        ctx.stroke();
+        ctx.fillStyle = count > 0 ? "#FBBF24" : "#CBD5E1";
+        ctx.font = "bold 11px 'Segoe UI', sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText(count > 0 ? `${count} carpeta(s)` : "Sin carpetas", b.x - 58, b.y + 50);
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#F8FAFC";
+        ctx.font = "bold 11px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(b.name, b.x, b.y - 24);
+        ctx.textAlign = "left";
+    }
+
+    function drawFurniture() {
+        // Desks in the 6 cubicles
+        const desks = [
+            { x: 115, y: 192, c: "#10B981" },
+            { x: 115, y: 342, c: "#3B82F6" },
+            { x: 115, y: 492, c: "#EC4899" },
+            { x: 495, y: 192, c: "#F59E0B" },
+            { x: 870, y: 192, c: "#8B5CF6" },
+            { x: 870, y: 342, c: "#EF4444" }
+        ];
+        desks.forEach(d => {
+            ctx.fillStyle = "#334155";
+            roundRect(ctx, d.x, d.y, 110, 26, 5);
+            ctx.fill();
+            // Dual glowing monitors
+            ctx.fillStyle = d.c;
+            ctx.fillRect(d.x + 18, d.y + 4, 30, 8);
+            ctx.fillRect(d.x + 58, d.y + 4, 30, 8);
+        });
+
+        // War Room Oval Conference Table
+        ctx.fillStyle = "#1E293B";
+        ctx.strokeStyle = "#38BDF8";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(550, 375, 95, 38, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // SQL Server Racks with blinking LEDs
+        for (let r = 0; r < 3; r++) {
+            const rx = 525 + r * 72;
+            const ry = 505;
+            ctx.fillStyle = "#0F172A";
+            roundRect(ctx, rx, ry, 54, 42, 4);
+            ctx.fill();
+            ctx.strokeStyle = "#06B6D4";
+            ctx.stroke();
+            const ledOn = ((tick + r * 11) % 30) < 18;
+            ctx.fillStyle = ledOn ? "#22D3EE" : "#0E7490";
+            ctx.fillRect(rx + 8, ry + 10, 8, 5);
+            ctx.fillRect(rx + 22, ry + 10, 8, 5);
+            ctx.fillStyle = "#10B981";
+            ctx.fillRect(rx + 8, ry + 22, 36, 4);
+        }
+
+        // Worktree Assembly Bench
+        ctx.fillStyle = "#14532D";
+        roundRect(ctx, 845, 495, 165, 34, 6);
+        ctx.fill();
+        ctx.strokeStyle = "#4ADE80";
+        ctx.stroke();
+    }
+
+    function drawAgent(s) {
+        const bob = s.walking
+            ? Math.sin(tick * 0.35) * 3.5
+            : (s.anim === "TYPING" || s.anim === "BUILDING" ? Math.sin(tick * 0.22) * 1.4 : 0);
+
+        ctx.save();
+
+        // Floor shadow
+        ctx.fillStyle = "rgba(0,0,0,0.45)";
+        ctx.beginPath();
+        ctx.ellipse(s.x, s.y + 18, 15, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer active ring
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y + bob, 17, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Character body/shoulders (Top-Down view)
+        ctx.fillStyle = s.color;
+        roundRect(ctx, s.x - 13, s.y - 6 + bob, 26, 18, 8);
+        ctx.fill();
+
+        // Head
+        ctx.fillStyle = "#FDE68A";
+        ctx.beginPath();
+        ctx.arc(s.x, s.y - 7 + bob, 9.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#1E293B";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Eyes
+        ctx.fillStyle = "#0F172A";
+        ctx.fillRect(s.x - 4, s.y - 9 + bob, 2.5, 2.5);
+        ctx.fillRect(s.x + 2, s.y - 9 + bob, 2.5, 2.5);
+
+        // Animated hands when typing or building
+        if (s.anim === "TYPING" || s.anim === "BUILDING") {
+            const hShift = Math.sin(tick * 0.5) * 2.5;
+            ctx.fillStyle = "#FDE68A";
+            ctx.beginPath(); ctx.arc(s.x - 9, s.y - 14 + hShift, 3.5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(s.x + 9, s.y - 14 - hShift, 3.5, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Nameplate below sprite
+        ctx.font = "bold 11px 'Segoe UI', sans-serif";
+        const nameW = ctx.measureText(s.name).width + 14;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+        roundRect(ctx, s.x - nameW / 2, s.y + 21, nameW, 18, 6);
+        ctx.fill();
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = "#F8FAFC";
+        ctx.textAlign = "center";
+        ctx.fillText(s.name, s.x, s.y + 34);
+
+        // Live speech/thought bubble above head
+        if (s.thought) {
+            const shortTxt = s.thought.length > 44 ? s.thought.substring(0, 42) + "…" : s.thought;
+            ctx.font = "10.5px 'Segoe UI', sans-serif";
+            const bw = Math.min(250, ctx.measureText(shortTxt).width + 16);
+            const bx = Math.max(8, Math.min(WORLD_W - bw - 8, s.x - bw / 2));
+            const by = s.y - 44 + bob;
+
+            ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
+            roundRect(ctx, bx, by, bw, 20, 7);
+            ctx.fill();
+            ctx.fillStyle = "#0F172A";
+            ctx.fillText(shortTxt, bx + bw / 2, by + 13.5);
+        }
+
+        ctx.restore();
+    }
+
+    function roundRect(context, x, y, w, h, r) {
+        context.beginPath();
+        context.moveTo(x + r, y);
+        context.arcTo(x + w, y, x + w, y + h, r);
+        context.arcTo(x + w, y + h, x, y + h, r);
+        context.arcTo(x, y + h, x, y, r);
+        context.arcTo(x, y, x + w, y, r);
+        context.closePath();
+    }
+
+    function dispose() {
+        if (animId) cancelAnimationFrame(animId);
+        animId = null;
+    }
+
+    return { init, updateState, dispose };
+})();
