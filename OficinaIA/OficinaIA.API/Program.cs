@@ -41,6 +41,10 @@ builder.Services.AddScoped<IOficinaRepository, OficinaRepository>();
 builder.Services.AddScoped<BossSmtpNotificationService>();
 builder.Services.AddSingleton<OfiaCampusStore>();
 builder.Services.AddScoped<IOficinaDomain, CursorOficinaDomain>();
+builder.Services.AddHostedService<OfiaCampusSyncHostedService>();
+builder.Services.AddHostedService<OfiaCampusPatrolHostedService>();
+builder.Services.AddHostedService<OfiaOrdenPlanHostedService>();
+builder.Services.AddHostedService<OfiaEjecucionQaHostedService>();
 
 builder.Services.AddEngramaDependenciesAPI();
 
@@ -69,15 +73,30 @@ app.UseCors(x => x
     .SetIsOriginAllowed(_ => true)
     .AllowCredentials());
 
-app.UseHttpsRedirection();
+var urls = builder.Configuration["ASPNETCORE_URLS"] ?? string.Empty;
+if (urls.Contains("https://", StringComparison.OrdinalIgnoreCase))
+    app.UseHttpsRedirection();
 app.UseBlazorFrameworkFiles();
 app.UseStaticFiles();
 var vistaCursor = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", "..", "cursor", "vista"));
-app.UseStaticFiles(new StaticFileOptions
+if (!Directory.Exists(vistaCursor))
 {
-    FileProvider = new PhysicalFileProvider(vistaCursor),
-    RequestPath = "/js/cursor"
-});
+    var arriba = new DirectoryInfo(builder.Environment.ContentRootPath);
+    while (arriba != null && !Directory.Exists(vistaCursor))
+    {
+        var candidato = Path.Combine(arriba.FullName, "cursor", "vista");
+        if (Directory.Exists(candidato)) vistaCursor = candidato;
+        arriba = arriba.Parent;
+    }
+}
+if (Directory.Exists(vistaCursor))
+{
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(vistaCursor),
+        RequestPath = "/js/cursor"
+    });
+}
 app.UseWebSockets();
 app.UseAuthorization();
 

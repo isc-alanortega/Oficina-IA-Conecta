@@ -12,17 +12,23 @@
 		<PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.9" />
 		<PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />
 		<PackageReference Include="Swashbuckle.AspNetCore" Version="10.2.3" />
+		<PackageReference Include="EngramaCoreStandar" Version="1.1.2" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<Compile Include="..\..\cursor\api\OfiaCampusStore.cs" Link="Cursor\OfiaCampusStore.cs" />
+		<Compile Include="..\..\cursor\api\OfiaCampusSql.cs" Link="Cursor\OfiaCampusSql.cs" />
 		<Compile Include="..\..\cursor\api\CursorOficinaDomain.cs" Link="Cursor\CursorOficinaDomain.cs" />
+		<Compile Include="..\..\cursor\api\OfiaCampusSyncHostedService.cs" Link="Cursor\OfiaCampusSyncHostedService.cs" />
+		<Compile Include="..\..\cursor\api\OfiaCampusPatrolHostedService.cs" Link="Cursor\OfiaCampusPatrolHostedService.cs" />
+		<Compile Include="..\..\cursor\api\OfiaPlanMaestro.cs" Link="Cursor\OfiaPlanMaestro.cs" />
+		<Compile Include="..\..\cursor\api\OfiaOrdenPlanHostedService.cs" Link="Cursor\OfiaOrdenPlanHostedService.cs" />
+		<Compile Include="..\..\cursor\api\OfiaEjecucionQaHostedService.cs" Link="Cursor\OfiaEjecucionQaHostedService.cs" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<ProjectReference Include="..\OficinaIA.Share\OficinaIA.Share.csproj" />
 		<ProjectReference Include="..\OficinaIA.PWA\OficinaIA.PWA.csproj" />
-		<ProjectReference Include="..\..\EngramaCoreStandar\EngramaCoreStandar\EngramaCoreStandar.csproj" />
 	</ItemGroup>
 
 </Project>

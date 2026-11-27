@@ -12,11 +12,11 @@
 		<PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.9" PrivateAssets="all" />
 		<PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.9" />
 		<PackageReference Include="MudBlazor" Version="9.5.0" />
+		<PackageReference Include="EngramaCoreStandar" Version="1.1.2" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<ProjectReference Include="..\OficinaIA.Share\OficinaIA.Share.csproj" />
-		<ProjectReference Include="..\..\EngramaCoreStandar\EngramaCoreStandar\EngramaCoreStandar.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

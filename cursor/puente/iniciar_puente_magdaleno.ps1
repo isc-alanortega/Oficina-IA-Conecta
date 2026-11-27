@@ -1,6 +1,6 @@
 # Puente de la oficina 2 (Magdaleno). No abre los repos de Alan.
 param(
-    [string]$Api = "http://localhost:5280",
+    [string]$Api = "http://localhost:5180",
     [string]$Secret = $env:OFIA_BRIDGE_SECRET
 )
 
@@ -29,6 +29,10 @@ while ($true) {
         if ($claim.isSuccess -and $claim.data -and $claim.data.iIdPropuesta -gt 0) {
             $t = $claim.data
             $repo = $t.nvchRutaRepositorio
+            if (-not $repo -and $t.nvchPlanMaestroMarkdown) {
+                $marca = [regex]::Match([string]$t.nvchPlanMaestroMarkdown, 'Repo \(solo lectura en la patrulla\): (.+)')
+                if ($marca.Success) { $repo = $marca.Groups[1].Value.Trim() }
+            }
             if (-not $repo) { $repo = $t.nvchRutaArchivoPlan }
             if (-not $repo) { $repo = "" }
             $bloqueado = $repo.StartsWith("D:\Proyectos") -or $repo -like "*\OficinaIA\*" -or $repo -like "*\GeoConecta\*"

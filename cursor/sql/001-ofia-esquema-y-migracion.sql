@@ -412,3 +412,14 @@ BEGIN
     SET IDENTITY_INSERT OFIA.BitacoraEvento OFF;
 END
 GO
+
+-- Correo de la oficina 2. Idempotente: no duplica si la fila ya está.
+IF NOT EXISTS (SELECT 1 FROM OFIA.OficinaCorreo WHERE iIdOficina = 2 AND nvchEmail = N'iscmagdaleno@gmail.com')
+   AND NOT EXISTS (SELECT 1 FROM OFIA.OficinaCorreo WHERE iIdOficina = 2 AND bRecibePropuestas = 1)
+    INSERT INTO OFIA.OficinaCorreo (iIdOficina, nvchEmail, bRecibePropuestas, bRecibeDeLaOtraOficina)
+    VALUES (2, N'iscmagdaleno@gmail.com', 1, 0);
+ELSE
+    UPDATE OFIA.OficinaCorreo
+    SET bRecibePropuestas = 1
+    WHERE iIdOficina = 2 AND nvchEmail = N'iscmagdaleno@gmail.com';
+GO

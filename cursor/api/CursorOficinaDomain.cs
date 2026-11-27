@@ -128,7 +128,8 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
 
         public async Task<Response<OfiaOperacionResult>> ForzarPatrullaAsync(DtoForzarPatrulla dto)
         {
-            _campus.MarcarSinHallazgo(dto?.iIdOficina > 0 ? dto.iIdOficina : 2);
+            var local = OfiaPcLocal.Id(_config);
+            _campus.MarcarSinHallazgo(dto?.iIdOficina > 0 ? dto.iIdOficina : local);
             await EmitirSnapshotTiempoRealAsync();
             return new Response<OfiaOperacionResult>
             {
@@ -143,24 +144,29 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
             if (string.IsNullOrWhiteSpace(dto?.nvchInstruccion))
                 return Response<OfiaOperacionResult>.BadResult("Escribe qué tarea quieres asignarle al agente, Patrón.", new OfiaOperacionResult { bExito = false });
 
+            var local = OfiaPcLocal.Id(_config);
             var codigo = string.IsNullOrWhiteSpace(dto.vchCodigoAgente) ? "agente-conectanegocios" : dto.vchCodigoAgente.Trim();
-            var oficina = dto.iIdOficina > 0 ? dto.iIdOficina : 2;
+            var oficina = dto.iIdOficina > 0 ? dto.iIdOficina : local;
             var titulo = string.IsNullOrWhiteSpace(dto.nvchTituloCorto) ? dto.nvchInstruccion.Trim() : dto.nvchTituloCorto.Trim();
             if (titulo.Length > 72) titulo = titulo[..72];
             var destino = dto.iIdOficinaDestino > 0 ? dto.iIdOficinaDestino : oficina;
-            var prop = _campus.CrearPropuesta(oficina, codigo, titulo, dto.nvchInstruccion.Trim(), dto.vchModalidad ?? "PLAN_MAESTRO", destino);
-            foreach (var correo in _campus.CorreosDe(prop.iIdOficinaDestino))
+            var prop = _campus.CrearOrdenEnSala(oficina, codigo, titulo, dto.nvchInstruccion.Trim(), dto.vchModalidad ?? "PLAN_MAESTRO", destino);
+            try
             {
-                await _emailService.EnviarPropuestaAlPatronAsync(correo, "", _config["OficinaIA:UrlPublica"] ?? "http://localhost:5280",
-                    prop.vchFolio, prop.nvchNombreAgente, prop.nvchProyecto, prop.vchCategoria, prop.vchSeveridad, prop.nvchTitulo, prop.nvchResumenEjecutivo, "");
+                await _campus.PersistirPropuestaNuevaAsync(prop);
+                await _campus.MoverAgenteAsync(oficina, prop.vchCodigoAgente, "SALA_JUNTAS", "MEETING", "En la sala de juntas, armando el plan maestro con el estratega.");
+                await _campus.MoverAgenteAsync(oficina, "agente-estratega-ia", "SALA_JUNTAS", "MEETING", "Mejorando la idea del patrón antes de llevarla a su oficina.");
+            }
+            catch
+            {
             }
             await EmitirSnapshotTiempoRealAsync();
 
             return new Response<OfiaOperacionResult>
             {
                 IsSuccess = true,
-                Data = new OfiaOperacionResult { bExito = true, vchEstado = prop.vchEstatus },
-                Message = $"Carpeta {prop.vchFolio} en la oficina {prop.iIdOficinaDestino}."
+                Data = new OfiaOperacionResult { bExito = true, vchEstado = "PLANEANDO" },
+                Message = $"Orden {prop.vchFolio} en la Sala de Juntas. El agente y el estratega arman el plan maestro antes de llevarlo a la oficina."
             };
         }
 
@@ -176,7 +182,7 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
                 return Response<OfiaPropuesta>.BadResult("Token vacío.", new OfiaPropuesta());
 
             var hash = ComputeSha256(dto.vchTokenPlano.Trim());
-            var prop = await _repo.GetPropuestaPorTokenAsync(hash);
+            var prop = await _campus.BuscarPorTokenAsync(hash);
             if (prop == null)
                 return Response<OfiaPropuesta>.BadResult("No se encontró ninguna propuesta asociada a este enlace.", new OfiaPropuesta());
 
@@ -188,9 +194,9 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
             try
             {
                 var decision = NormalizarDecision(dto.vchDecision);
-                var ok = _campus.Decidir(dto.iIdPropuesta, decision, dto.nvchNotaPatron ?? string.Empty);
+                var ok = await _campus.DecidirPersistiendoAsync(dto.iIdPropuesta, decision, dto.nvchNotaPatron ?? string.Empty, dto.vchTokenPlano);
                 if (!ok)
-                    return Response<OfiaPropuesta>.BadResult("No está en OFIA.", new OfiaPropuesta());
+                    return Response<OfiaPropuesta>.BadResult("El enlace ya se usó, expiró o la propuesta ya no está pendiente.", new OfiaPropuesta());
                 await EmitirSnapshotTiempoRealAsync();
                 return new Response<OfiaPropuesta> { IsSuccess = true, Data = new OfiaPropuesta { iIdPropuesta = dto.iIdPropuesta, vchEstatus = decision }, Message = "Decisión guardada en OFIA." };
             }
@@ -206,7 +212,18 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
             if (!_campus.LlaveValida(oficinaReclamo, dto?.vchBridgeSecret))
                 return Response<OfiaPropuesta>.BadResult("Llave de otra oficina o inválida.", new OfiaPropuesta());
 
-            var claim = _campus.Reclamar(oficinaReclamo);
+            OfiaPropuesta? claim;
+            if (_campus.SqlActivo)
+            {
+                var id = _campus.PeekReclamo(oficinaReclamo);
+                if (id <= 0 || !await _campus.TryReclamarSqlAsync(oficinaReclamo, id))
+                    return new Response<OfiaPropuesta> { IsSuccess = false, Data = new OfiaPropuesta(), Message = "Sin tareas de esta oficina." };
+                claim = _campus.Reclamar(oficinaReclamo) ?? _campus.PropuestaPorId(id);
+            }
+            else
+            {
+                claim = _campus.Reclamar(oficinaReclamo);
+            }
             if (claim == null)
                 return new Response<OfiaPropuesta> { IsSuccess = false, Data = new OfiaPropuesta(), Message = "Sin tareas de esta oficina." };
             await EmitirSnapshotTiempoRealAsync();
@@ -220,6 +237,13 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
                 return Response<OfiaOperacionResult>.BadResult("Llave de otra oficina o inválida.", new OfiaOperacionResult { bExito = false });
 
             _campus.Reportar(oficina, dto!.iIdPropuesta, dto.vchEstatus, dto.vchRamaGit, dto.nvchRutaWorktree, dto.nvchRutaScriptSqlPendiente, dto.bCompilacionExitosa, dto.nvchResumenEjecucion);
+            try
+            {
+                await _campus.ReportarSqlAsync(oficina, dto.iIdPropuesta, dto.vchEstatus, dto.vchRamaGit, dto.nvchRutaWorktree, dto.nvchRutaScriptSqlPendiente, dto.bCompilacionExitosa, dto.nvchResumenEjecucion);
+            }
+            catch
+            {
+            }
             if (!string.IsNullOrWhiteSpace(dto.vchCodigoAgente))
                 _campus.Latido(oficina, "", new[] { new OfiaAgenteEstado { vchCodigoAgente = dto.vchCodigoAgente, vchZonaActual = dto.vchZonaActual, vchEstadoAnimacion = dto.vchEstadoAnimacion, nvchPensamientoActual = dto.nvchPensamientoActual } });
 

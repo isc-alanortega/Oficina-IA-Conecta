@@ -19,13 +19,58 @@ const ZONES_DEF = [
     { id: 'ALA_ALAN',         x: 660, y: 8,   w: 424, h: 616, title: 'Oficina de Alan',          floor: 'ala_morado', accent: 0x6d28d9, kind: 'ala' },
     { id: 'OFICINA_MAG',      x: 32,  y: 16,  w: 392, h: 188, title: 'Mini oficina de Magdaleno', floor: 'wood_vip',  accent: 0x0f766e },
     { id: 'OFICINA_ALAN',     x: 676, y: 16,  w: 392, h: 188, title: 'Mini oficina de Alan',      floor: 'wood_vip',  accent: 0xb45309 },
-    { id: 'SALA_JUNTAS',      x: 452, y: 150, w: 196, h: 340, title: 'Sala común',               floor: 'sala_clara', accent: 0x0284c7 },
-    { id: 'SALA_VIDEOJUEGOS', x: 452, y: 508, w: 96,  h: 108, title: '', floor: 'arcade_neon', accent: 0xd946ef, rotulo: false },
-    { id: 'SERVIDORES_SQL',   x: 552, y: 508, w: 96,  h: 108, title: '', floor: 'tech_cyber',  accent: 0x06b6d4, rotulo: false }
+    { id: 'SALA_JUNTAS',      x: 452, y: 150, w: 196, h: 320, title: 'Sala común',               floor: 'sala_clara', accent: 0x0284c7 },
+    { id: 'SALA_VIDEOJUEGOS', x: 446, y: 482, w: 152, h: 142, title: 'Sala Gamer',               floor: 'arcade_neon', accent: 0xd946ef },
+    { id: 'SERVIDORES_SQL',   x: 602, y: 482, w: 50,  h: 142, title: '', floor: 'tech_cyber',  accent: 0x06b6d4, rotulo: false }
 ];
 
-const SALA_CENTRO = { x: 550, y: 320 };
-const LLEGADA_ALA = { 1: { x: 720, y: 200 }, 2: { x: 380, y: 200 } };
+const SALA_CENTRO = { x: 550, y: 310 };
+const PUERTA_PATRON_EXT = { 1: { x: 872, y: 224 }, 2: { x: 228, y: 224 } };
+const PUERTA_PATRON_INT = { 1: { x: 872, y: 182 }, 2: { x: 228, y: 182 } };
+const SLOTS_OFICINA_PATRON = {
+    1: [
+        { x: 804, y: 146 },
+        { x: 850, y: 146 },
+        { x: 896, y: 146 },
+        { x: 942, y: 146 },
+        { x: 827, y: 170 },
+        { x: 919, y: 170 }
+    ],
+    2: [
+        { x: 160, y: 146 },
+        { x: 206, y: 146 },
+        { x: 252, y: 146 },
+        { x: 298, y: 146 },
+        { x: 183, y: 170 },
+        { x: 275, y: 170 }
+    ]
+};
+const ESCRITORIOS_AGENTE = {
+    '2:agente-geoconecta':      { x: 100, y: 310 },
+    '2:agente-conectanegocios': { x: 230, y: 310 },
+    '2:agente-conectalanding':  { x: 360, y: 310 },
+    '2:agente-conectacontrol':  { x: 100, y: 460 },
+    '2:agente-santiagoia':      { x: 230, y: 460 },
+    '2:agente-estratega-ia':    { x: 360, y: 460 },
+    '2:agente-qa-e2e':          { x: 150, y: 590 },
+    '2:agente-plantilla':       { x: 310, y: 590 },
+    '1:agente-geoconecta':      { x: 760, y: 310 },
+    '1:agente-conectanegocios': { x: 900, y: 310 },
+    '1:agente-conectalanding':  { x: 1030, y: 310 },
+    '1:agente-santiagoia':      { x: 760, y: 470 },
+    '1:agente-qa-e2e':          { x: 900, y: 470 },
+    '1:agente-estratega-ia':    { x: 1030, y: 470 }
+};
+const SLOTS_ARCADE = [
+    { x: 460, y: 506 }, { x: 496, y: 506 }, { x: 532, y: 506 }, { x: 568, y: 506 },
+    { x: 458, y: 538 }, { x: 492, y: 538 }, { x: 526, y: 538 }, { x: 560, y: 538 }, { x: 588, y: 538 },
+    { x: 460, y: 572 }, { x: 496, y: 572 }, { x: 532, y: 572 }, { x: 568, y: 572 },
+    { x: 478, y: 604 }, { x: 522, y: 604 }, { x: 566, y: 604 }
+];
+const SILLAS_SALA_JUNTAS = [
+    { x: 492, y: 266 }, { x: 550, y: 256 }, { x: 608, y: 266 },
+    { x: 492, y: 354 }, { x: 550, y: 364 }, { x: 608, y: 354 }
+];
 let seleccionadoKey = null;
 
 const CHARACTER_PROFILES = {
@@ -36,7 +81,9 @@ const CHARACTER_PROFILES = {
     'agente-conectanegocios': { skin: 0xf5cba7, hair: 0x0f172a, suit: 0x2563eb, shirt: 0xeff6ff, tie: 0x1e3a8a, pants: 0x1f2937, hairStyle: 'parted',    beard: true,  crown: false, glasses: true,  headset: false },
     'agente-conectalanding':  { skin: 0xfde2c8, hair: 0x9a3412, suit: 0xec4899, shirt: 0xfdf2f8, tie: null,     pants: 0x312e81, hairStyle: 'stylish',   beard: false, crown: false, glasses: true,  headset: false },
     'agente-santiagoia':      { skin: 0xf3c6a5, hair: 0x27272a, suit: 0x8b5cf6, shirt: 0xf5f3ff, tie: 0x4c1d95, pants: 0x1e1b4b, hairStyle: 'classic',   beard: false, crown: false, glasses: false, headset: false },
-    'agente-qa-e2e':          { skin: 0xebbc9a, hair: 0x18181b, suit: 0xef4444, shirt: 0xfef2f2, tie: null,     pants: 0x111827, hairStyle: 'spiky',     beard: false, crown: false, glasses: false, headset: true  }
+    'agente-qa-e2e':          { skin: 0xebbc9a, hair: 0x18181b, suit: 0xef4444, shirt: 0xfef2f2, tie: null,     pants: 0x111827, hairStyle: 'spiky',     beard: false, crown: false, glasses: false, headset: true  },
+    'agente-conectacontrol':  { skin: 0xf2c9a6, hair: 0x0f172a, suit: 0x0ea5e9, shirt: 0xf0f9ff, tie: 0x0369a1, pants: 0x1e293b, hairStyle: 'parted',    beard: false, crown: false, glasses: true,  headset: false },
+    'agente-plantilla':       { skin: 0xefc09f, hair: 0x292524, suit: 0x14b8a6, shirt: 0xf0fdfa, tie: 0x0f766e, pants: 0x1f2937, hairStyle: 'stylish',   beard: false, crown: false, glasses: false, headset: false }
 };
 
 let container = null;
@@ -425,9 +472,9 @@ function buildVibrantGameWorld() {
         { x2d: 1030, y2d: 470, accent: 0xf59e0b }
     ].forEach(ws => buildModernWorkstation(to3DX(ws.x2d), to3DZ(ws.y2d), ws.accent));
 
-    buildWarRoom(to3DX(550), to3DZ(320));
-    buildArcadeGameRoom(to3DX(500), to3DZ(562));
-    buildSqlServerRoom(to3DX(600), to3DZ(562));
+    buildWarRoom(to3DX(550), to3DZ(310));
+    buildArcadeGameRoom(to3DX(522), to3DZ(554));
+    buildSqlServerRoom(to3DX(627), to3DZ(554));
 
     [
         [-21.8, -12.2], [-21.8, -0.5], [-21.8, 12.0],
@@ -600,11 +647,17 @@ function encloseBossRoom(parent, cx, cz, w3, d3, accent, wallColor) {
     const h = 2.62;
     const t = 0.16;
     const mat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.62 });
-    const accentMat = new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.22, roughness: 0.4 });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.30,
+        roughness: 0.08
+    });
+    const accentMat = new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.28, roughness: 0.35 });
     const add = (w, hh, d, x, y, z, material) => {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), material || mat);
         mesh.position.set(x, y, z);
-        mesh.castShadow = true;
+        mesh.castShadow = material !== glassMat;
         mesh.receiveShadow = true;
         parent.add(mesh);
         return mesh;
@@ -612,12 +665,19 @@ function encloseBossRoom(parent, cx, cz, w3, d3, accent, wallColor) {
     add(w3, h, t, cx, h / 2, cz - d3 / 2);
     add(t, h, d3, cx - w3 / 2, h / 2, cz);
     add(t, h, d3, cx + w3 / 2, h / 2, cz);
-    const door = 1.7;
+    const door = 3.6;
     const side = Math.max(0.4, (w3 - door) / 2);
     const southZ = cz + d3 / 2;
-    add(side, h, t, cx - (door / 2 + side / 2), h / 2, southZ);
-    add(side, h, t, cx + (door / 2 + side / 2), h / 2, southZ);
-    add(door, 0.32, t + 0.02, cx, h - 0.16, southZ, accentMat);
+    const lowH = 0.72;
+    const glassH = 1.18;
+    add(side, lowH, t, cx - (door / 2 + side / 2), lowH / 2, southZ);
+    add(side, lowH, t, cx + (door / 2 + side / 2), lowH / 2, southZ);
+    add(side - 0.08, glassH, 0.06, cx - (door / 2 + side / 2), lowH + glassH / 2, southZ, glassMat);
+    add(side - 0.08, glassH, 0.06, cx + (door / 2 + side / 2), lowH + glassH / 2, southZ, glassMat);
+    add(side, 0.08, t + 0.04, cx - (door / 2 + side / 2), lowH + glassH + 0.04, southZ, accentMat);
+    add(side, 0.08, t + 0.04, cx + (door / 2 + side / 2), lowH + glassH + 0.04, southZ, accentMat);
+    add(0.16, 1.98, 0.22, cx - door / 2, 0.99, southZ, accentMat);
+    add(0.16, 1.98, 0.22, cx + door / 2, 0.99, southZ, accentMat);
     add(w3 + 0.08, 0.14, t + 0.04, cx, h - 0.07, cz - d3 / 2, accentMat);
 }
 
@@ -844,6 +904,10 @@ function buildWarRoom(cx, cz) {
     pedestal.position.set(cx, 0.46, cz);
     g.add(pedestal);
 
+    SILLAS_SALA_JUNTAS.forEach((s, idx) => {
+        buildOfficeChair(g, to3DX(s.x), to3DZ(s.y), 0x0284c7, idx < 3);
+    });
+
     const board = new THREE.Mesh(
         new THREE.BoxGeometry(4.4, 1.4, 0.08),
         new THREE.MeshStandardMaterial({ map: makeScreenTexture(0x38bdf8), emissive: 0x0284c7, emissiveIntensity: 0.25 })
@@ -856,18 +920,18 @@ function buildWarRoom(cx, cz) {
 
 function buildSqlServerRoom(cx, cz) {
     const rackMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.65, roughness: 0.35 });
-    for (let i = -1; i <= 1; i++) {
-        const rx = cx + i * 2.05;
-        const rz = cz - 1.35;
-        const rack = new THREE.Mesh(new THREE.BoxGeometry(1.38, 2.35, 1.1), rackMat);
+    for (let i = 0; i <= 1; i++) {
+        const rx = cx - 0.45 + i * 0.9;
+        const rz = cz - 1.55 + i * 2.1;
+        const rack = new THREE.Mesh(new THREE.BoxGeometry(1.12, 2.35, 0.98), rackMat);
         rack.position.set(rx, 1.18, rz);
         rack.castShadow = true;
         scene.add(rack);
 
         for (let row = 0; row < 4; row++) {
             const ledMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.9 });
-            const led = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 0.04), ledMat);
-            led.position.set(rx, 0.65 + row * 0.42, rz + 0.57);
+            const led = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.08, 0.04), ledMat);
+            led.position.set(rx, 0.65 + row * 0.42, rz + 0.51);
             scene.add(led);
             sqlLedMeshes.push({ mesh: led, mat: ledMat, phase: i * 3 + row });
         }
@@ -1252,10 +1316,12 @@ function updateState(snapshot) {
 
     const list = snapshot.agentes || snapshot.Agentes || [];
     const seen = new Set();
-    list.forEach(a => {
+    list.forEach((a, idx) => {
         const code = a.vchCodigoAgente;
-        const key = `${a.iIdOficina || 0}:${code}`;
+        const oficina = a.iIdOficina || 2;
+        const key = `${oficina}:${code}`;
         seen.add(key);
+        const homeDesk = ESCRITORIOS_AGENTE[key] || { x: a.iCubiculoX || a.iPosX || (oficina === 1 ? 830 : 200), y: a.iCubiculoY || a.iPosY || 360 };
         let rig = agentRigs[key];
         if (!rig) {
             rig = createRealisticHuman3D({
@@ -1264,40 +1330,26 @@ function updateState(snapshot) {
                 thought: a.nvchPensamientoActual || '',
                 badgeColor: a.vchColorAvatar || '#3B82F6',
                 isBoss: false,
-                startX: to3DX(a.iPosX || 180),
-                startZ: to3DZ(a.iPosY || 180)
+                startX: to3DX(homeDesk.x),
+                startZ: to3DZ(homeDesk.y)
             });
             agentRigs[key] = rig;
         }
         rig.root.userData.code = key;
-        aplicarVisibilidad(rig.root, true);
-        rig.home = { x: a.iPosX || 180, y: a.iPosY || 180 };
+        rig.arcadeSlotIndex = idx;
+        aplicarVisibilidad(rig.root, campus || vista === oficina);
+        rig.home = homeDesk;
         rig.detalle = a.nvchPensamientoActual || '';
         rig.proyecto = a.nvchProyectoObjetivo || '';
-        const viaja = prepararViaje(rig, a, snapshot);
-        if (!viaja) {
-            rig.tx = to3DX(rig.home.x);
-            rig.tz = to3DZ(rig.home.y);
-        }
-        rig.zone = a.vchZonaActual || 'CUBICULO';
-        rig.anim = a.vchEstadoAnimacion || 'IDLE';
+        prepararConducta(rig, a, snapshot, list);
+        rig.zone = rig.viaje.zona;
+        rig.anim = rig.viaje.anim || (rig.viaje.zona === 'SALA_VIDEOJUEGOS' ? 'PLAYING_GAMES' : 'WAITING_APPROVAL');
         const rol = (a.nvchRolCorto || a.nvchNombreMostrar || code).split(' ')[0];
         const proy = (a.nvchProyectoObjetivo || '').length > 18
             ? (a.nvchProyectoObjetivo || '').slice(0, 16) + '…'
             : (a.nvchProyectoObjetivo || '');
         rig.nameEl.textContent = proy ? `${rol} · ${proy}` : rol;
-        const elegido = seleccionadoKey === key;
-        const enSala = !!(rig.viaje && rig.viaje.enSala);
-        if (elegido) {
-            rig.thoughtEl.textContent = rig.detalle;
-            rig.thoughtEl.style.display = rig.detalle ? 'block' : 'none';
-        } else if (enSala) {
-            rig.thoughtEl.textContent = rig.viaje.nota;
-            rig.thoughtEl.style.display = 'block';
-        } else {
-            rig.thoughtEl.textContent = '';
-            rig.thoughtEl.style.display = 'none';
-        }
+        pintarGlobo(rig);
     });
     Object.keys(agentRigs).forEach(k => {
         if (!seen.has(k)) aplicarVisibilidad(agentRigs[k].root, false);
@@ -1307,46 +1359,170 @@ function updateState(snapshot) {
 function pintarGlobo(rig) {
     if (!rig || rig.isBoss || !rig.thoughtEl) return;
     const elegido = seleccionadoKey === rig.root.userData.code;
-    if (elegido) rig.thoughtEl.textContent = rig.detalle || '';
-    else if (rig.viaje && rig.viaje.enSala) rig.thoughtEl.textContent = rig.viaje.nota || 'En la sala';
-    else rig.thoughtEl.textContent = '';
+    const burbuja = textoGlobo(rig);
+    if (elegido) rig.thoughtEl.textContent = rig.detalle || burbuja || '';
+    else rig.thoughtEl.textContent = burbuja;
     rig.thoughtEl.style.display = rig.thoughtEl.textContent ? 'block' : 'none';
 }
 
-function prepararViaje(rig, agent, snapshot) {
-    const props = snapshot.propuestas || snapshot.Propuestas || [];
-    const viaje = props.find(p => {
+function propuestasDe(snapshot) {
+    return snapshot.propuestas || snapshot.Propuestas || [];
+}
+
+function propuestaActivaDeAgente(agent, snapshot, estados) {
+    return propuestasDe(snapshot).find(p => {
         const autor = p.iIdAgenteAutor ?? p.IIdAgenteAutor;
-        const dest = p.iIdOficinaDestino ?? p.IIdOficinaDestino;
         const origen = p.iIdOficinaAutor ?? p.IIdOficinaAutor ?? agent.iIdOficina;
         const est = p.vchEstatus || p.VchEstatus || '';
-        return autor === agent.iIdAgente && dest && dest !== origen
-            && (est === 'PENDIENTE_FIRMA_PATRON' || est === 'APROBADO_EN_COLA' || est === 'PROGRAMANDO_WORKTREE');
+        return autor === agent.iIdAgente && origen === agent.iIdOficina && estados.includes(est);
+    }) || null;
+}
+
+function oficinaTieneEstado(oficina, snapshot, estados) {
+    return propuestasDe(snapshot).some(p => {
+        const origen = p.iIdOficinaAutor ?? p.IIdOficinaAutor;
+        const est = p.vchEstatus || p.VchEstatus || '';
+        return origen === oficina && estados.includes(est);
     });
-    if (!viaje) {
-        rig.viaje = null;
-        return false;
+}
+
+function textoGlobo(rig) {
+    if (!rig || !rig.viaje) return '';
+    if (rig.viaje.zona === 'SALA_JUNTAS') return rig.viaje.nota || '🤝 Planeando con Estratega IA';
+    if (rig.viaje.zona === 'CUBICULO') return rig.viaje.nota || '💻 Programando en Worktree';
+    if (rig.viaje.zona === 'ZONA_QA') return rig.viaje.nota || '🧪 Validando E2E con Inspector QA';
+    if (rig.viaje.zona === 'OFICINA_PATRON') return rig.viaje.nota || '📂 Esperando firma del Patrón';
+    if (rig.viaje.enSala) return rig.viaje.nota || 'En la sala';
+    return '';
+}
+
+function slotArcade(rig, agent) {
+    const idx = typeof rig.arcadeSlotIndex === 'number' ? rig.arcadeSlotIndex : Math.max(0, (agent.iIdAgente || 1) - 1);
+    return SLOTS_ARCADE[idx % SLOTS_ARCADE.length];
+}
+
+function slotOficinaPatron(destOfi, agent, snapshot) {
+    const slots = SLOTS_OFICINA_PATRON[destOfi] || SLOTS_OFICINA_PATRON[2];
+    const esperando = propuestasDe(snapshot)
+        .filter(p => {
+            const dest = p.iIdOficinaDestino ?? p.IIdOficinaDestino;
+            const est = p.vchEstatus || p.VchEstatus || '';
+            return dest === destOfi && (est === 'PENDIENTE_FIRMA_PATRON' || est === 'ENTREGANDO_REPORTE');
+        })
+        .sort((a, b) => (a.iIdPropuesta ?? a.IIdPropuesta ?? 0) - (b.iIdPropuesta ?? b.IIdPropuesta ?? 0));
+    const idx = esperando.findIndex(p => (p.iIdAgenteAutor ?? p.IIdAgenteAutor) === agent.iIdAgente);
+    const slotIdx = idx >= 0 ? idx : Math.max(0, (agent.iIdAgente || 1) % slots.length);
+    return slots[slotIdx % slots.length];
+}
+
+function slotSalaJuntas(agent, list) {
+    const enJunta = (list || []).filter(x => x.vchZonaActual === 'SALA_JUNTAS' || x.vchCodigoAgente === 'agente-estratega-ia');
+    let idx = enJunta.findIndex(x => x.iIdAgente === agent.iIdAgente && x.iIdOficina === agent.iIdOficina);
+    if (idx < 0) idx = agent.vchCodigoAgente === 'agente-estratega-ia' ? 1 : 0;
+    if (agent.vchCodigoAgente === 'agente-estratega-ia') {
+        return agent.iIdOficina === 1 ? SILLAS_SALA_JUNTAS[2] : SILLAS_SALA_JUNTAS[0];
     }
-    const id = viaje.iIdPropuesta ?? viaje.IIdPropuesta;
+    const opciones = [SILLAS_SALA_JUNTAS[1], SILLAS_SALA_JUNTAS[4], SILLAS_SALA_JUNTAS[3], SILLAS_SALA_JUNTAS[5]];
+    return opciones[Math.abs(agent.iIdAgente || idx) % opciones.length];
+}
+
+function aquiEnPlano(rig) {
+    if (!rig.root) return rig.home;
+    return {
+        x: Math.round(rig.root.position.x / SCALE + 550),
+        y: Math.round(rig.root.position.z / SCALE + 320)
+    };
+}
+
+function rutaSuave(aqui, destino, waypoints = []) {
+    const pts = [aqui, ...waypoints, destino];
+    const limpios = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+        const prev = limpios[limpios.length - 1];
+        if (Math.hypot(pts[i].x - prev.x, pts[i].y - prev.y) > 8) limpios.push(pts[i]);
+    }
+    return limpios;
+}
+
+function prepararConducta(rig, agent, snapshot, list) {
+    const oficina = agent.iIdOficina || (rig.home.x < 550 ? 2 : 1);
+    const codigo = agent.vchCodigoAgente || '';
+    const aqui = aquiEnPlano(rig);
+
+    const propPlaneando = propuestaActivaDeAgente(agent, snapshot, ['PLANEANDO']);
+    const propTrabajando = propuestaActivaDeAgente(agent, snapshot, ['APROBADO_EN_COLA', 'PROGRAMANDO_WORKTREE', 'CORRIGIENDO_ERRORES']);
+    const propValidandoQa = propuestaActivaDeAgente(agent, snapshot, ['VALIDANDO_QA']);
+    const propPorFirmar = propuestaActivaDeAgente(agent, snapshot, ['PENDIENTE_FIRMA_PATRON', 'ENTREGANDO_REPORTE']);
+
+    const esEstrategaEnJunta = codigo === 'agente-estratega-ia' && (oficinaTieneEstado(oficina, snapshot, ['PLANEANDO']) || agent.vchZonaActual === 'SALA_JUNTAS');
+    const esInspectorEnQa = codigo === 'agente-qa-e2e' && (oficinaTieneEstado(oficina, snapshot, ['VALIDANDO_QA']) || agent.vchZonaActual === 'ZONA_QA');
+
+    let id, puntos, zona, anim, nota;
+    if (propPlaneando || esEstrategaEnJunta || agent.vchZonaActual === 'SALA_JUNTAS') {
+        const asiento = slotSalaJuntas(agent, list);
+        const puertaX = rig.home.x < 550 ? 468 : 632;
+        id = 'sala:' + (propPlaneando ? (propPlaneando.iIdPropuesta ?? propPlaneando.IIdPropuesta) : `${oficina}:${agent.iIdAgente}`);
+        zona = 'SALA_JUNTAS';
+        anim = 'MEETING';
+        puntos = rutaSuave(aqui, asiento, [{ x: puertaX, y: Math.min(430, Math.max(215, aqui.y)) }, SALA_CENTRO]);
+        nota = codigo === 'agente-estratega-ia' ? '🧠 Mejorando Plan Maestro' : '🤝 Planeando con Estratega';
+    } else if (propValidandoQa || esInspectorEnQa || agent.vchZonaActual === 'ZONA_QA') {
+        const deskQa = ESCRITORIOS_AGENTE[`${oficina}:agente-qa-e2e`] || (oficina === 1 ? { x: 900, y: 470 } : { x: 150, y: 590 });
+        const destinoQa = codigo === 'agente-qa-e2e'
+            ? { x: deskQa.x, y: deskQa.y }
+            : { x: deskQa.x + (oficina === 2 ? 56 : -56), y: deskQa.y - 8 };
+        id = 'qa:' + (propValidandoQa ? (propValidandoQa.iIdPropuesta ?? propValidandoQa.IIdPropuesta) : `${oficina}:qa`);
+        zona = 'ZONA_QA';
+        anim = codigo === 'agente-qa-e2e' ? 'TYPING' : 'QA_REVIEW';
+        puntos = rutaSuave(aqui, destinoQa, [{ x: oficina === 2 ? 228 : 872, y: Math.max(240, aqui.y) }]);
+        nota = codigo === 'agente-qa-e2e' ? '🧪 Ejecutando pruebas E2E' : '🧪 Validando con Inspector QA';
+    } else if (propTrabajando || agent.vchZonaActual === 'CUBICULO' && (agent.vchEstadoAnimacion === 'BUILDING' || agent.vchEstadoAnimacion === 'FIXING')) {
+        const est = propTrabajando ? (propTrabajando.vchEstatus || propTrabajando.VchEstatus || '') : '';
+        id = 'work:' + (propTrabajando ? `${propTrabajando.iIdPropuesta ?? propTrabajando.IIdPropuesta}:${est}` : `${oficina}:${agent.iIdAgente}`);
+        zona = 'CUBICULO';
+        anim = 'BUILDING';
+        const pasilloX = oficina === 2 ? 228 : 872;
+        puntos = rutaSuave(aqui, rig.home, aqui.x > 440 && aqui.x < 660 ? [{ x: oficina === 2 ? 430 : 670, y: 380 }, { x: pasilloX, y: rig.home.y }] : []);
+        nota = est === 'CORRIGIENDO_ERRORES'
+            ? '🔧 Corrigiendo hallazgos de QA'
+            : (est === 'APROBADO_EN_COLA' ? '⚡ Preparando Worktree aislado' : '💻 Programando en su escritorio');
+    } else if (propPorFirmar || agent.vchZonaActual === 'OFICINA_PATRON') {
+        const destOfi = propPorFirmar ? ((propPorFirmar.iIdOficinaDestino ?? propPorFirmar.IIdOficinaDestino) || oficina) : oficina;
+        const puertaExt = PUERTA_PATRON_EXT[destOfi] || PUERTA_PATRON_EXT[oficina];
+        const puertaInt = PUERTA_PATRON_INT[destOfi] || PUERTA_PATRON_INT[oficina];
+        const llegada = slotOficinaPatron(destOfi, agent, snapshot);
+        const cruza = destOfi !== oficina;
+        const pid = propPorFirmar ? (propPorFirmar.iIdPropuesta ?? propPorFirmar.IIdPropuesta) : `${oficina}:${agent.iIdAgente}`;
+        id = `entrega:${pid}:${llegada.x}:${llegada.y}`;
+        zona = 'OFICINA_PATRON';
+        anim = 'WAITING_APPROVAL';
+        const wps = cruza
+            ? [{ x: oficina === 2 ? 468 : 632, y: SALA_CENTRO.y }, SALA_CENTRO, { x: destOfi === 2 ? 432 : 668, y: 245 }, puertaExt, puertaInt]
+            : (aqui.y < 198 && Math.abs(aqui.x - puertaInt.x) < 160
+                ? [puertaInt]
+                : [{ x: puertaExt.x, y: Math.max(228, Math.min(420, aqui.y)) }, puertaExt, puertaInt]);
+        puntos = rutaSuave(aqui, llegada, wps);
+        const est = propPorFirmar ? (propPorFirmar.vchEstatus || propPorFirmar.VchEstatus || '') : '';
+        nota = est === 'ENTREGANDO_REPORTE' ? '✅ Entregando tarea validada por QA' : '📂 Esperando firma del Patrón';
+    } else {
+        const slot = slotArcade(rig, agent);
+        const puertaX = oficina === 2 ? 462 : 582;
+        id = `juegos:${slot.x}:${slot.y}`;
+        zona = 'SALA_VIDEOJUEGOS';
+        anim = 'PLAYING_GAMES';
+        const wps = (aqui.x >= 445 && aqui.x <= 600 && aqui.y >= 480)
+            ? []
+            : [{ x: oficina === 2 ? 395 : 685, y: 472 }, { x: puertaX, y: 488 }];
+        puntos = rutaSuave(aqui, slot, wps);
+        nota = '';
+    }
     if (!rig.viaje || rig.viaje.id !== id) {
-        const dest = viaje.iIdOficinaDestino ?? viaje.IIdOficinaDestino;
-        const llegada = LLEGADA_ALA[dest] || LLEGADA_ALA[1];
-        rig.viaje = {
-            id,
-            puntos: [rig.home, { x: 470, y: SALA_CENTRO.y }, SALA_CENTRO, { x: 630, y: SALA_CENTRO.y }, llegada],
-            i: 0,
-            enSala: false,
-            nota: 'En la sala',
-            proyecto: viaje.nvchProyecto || viaje.NvchProyecto || ''
-        };
+        rig.viaje = { id, puntos, i: 0, enSala: false, nota, zona, anim, pausaHasta: 0 };
+    } else {
+        rig.viaje.nota = nota;
+        rig.viaje.zona = zona;
+        rig.viaje.anim = anim;
     }
-    const mismo = props.some(p => {
-        const pid = p.iIdPropuesta ?? p.IIdPropuesta;
-        const proy = p.nvchProyecto || p.NvchProyecto || '';
-        return pid !== id && proy && proy === rig.viaje.proyecto;
-    });
-    rig.viaje.nota = mismo ? `Mismo proyecto: ${rig.viaje.proyecto}` : 'En la sala';
-    return true;
 }
 
 function animateCharacterRig(rig, dt, elapsed) {
@@ -1395,7 +1571,8 @@ function animateCharacterRig(rig, dt, elapsed) {
     }
 
     if (rig.viaje && rig.viaje.i < rig.viaje.puntos.length - 1) {
-        if (rig.viaje.i === 2) {
+        const punto = rig.viaje.puntos[rig.viaje.i];
+        if (punto === SALA_CENTRO) {
             rig.viaje.enSala = true;
             if (!rig.viaje.pausaHasta) rig.viaje.pausaHasta = elapsed + 1.6;
             pintarGlobo(rig);
@@ -1463,9 +1640,40 @@ function animateCharacterRig(rig, dt, elapsed) {
         rig.rightArm.elbowPivot.rotation.x = -0.82 + Math.cos(tCycle) * 0.16;
         rig.headGroup.rotation.y = Math.sin(elapsed * 1.4 + rig.phaseOffset) * 0.15;
         rig.headGroup.rotation.z = 0;
+    } else if (rig.zone === 'SALA_JUNTAS') {
+        const tableZ = to3DZ(310);
+        const yaw = rig.root.position.z < tableZ ? 0 : Math.PI;
+        rig.root.rotation.y = lerpAngle(rig.root.rotation.y, yaw, 0.14);
+        rig.bodyPivot.position.y = -0.22;
+        rig.leftLeg.hipPivot.rotation.x = -1.25;
+        rig.leftLeg.kneePivot.rotation.x = 1.25;
+        rig.rightLeg.hipPivot.rotation.x = -1.25;
+        rig.rightLeg.kneePivot.rotation.x = 1.25;
+        rig.leftArm.shoulderPivot.rotation.x = -0.55 + Math.sin(elapsed * 3.2 + rig.phaseOffset) * 0.14;
+        rig.leftArm.elbowPivot.rotation.x = -0.75;
+        rig.rightArm.shoulderPivot.rotation.x = -0.55 + Math.cos(elapsed * 3.0 + rig.phaseOffset) * 0.14;
+        rig.rightArm.elbowPivot.rotation.x = -0.75;
+        rig.headGroup.rotation.y = Math.sin(elapsed * 1.6 + rig.phaseOffset) * 0.22;
+        rig.headGroup.rotation.z = 0;
+    } else if (rig.zone === 'ZONA_QA' && rig.code === 'agente-qa-e2e') {
+        rig.root.rotation.y = lerpAngle(rig.root.rotation.y, Math.PI, 0.15);
+        rig.bodyPivot.position.y = -0.22;
+        rig.leftLeg.hipPivot.rotation.x = -1.28;
+        rig.leftLeg.kneePivot.rotation.x = 1.28;
+        rig.rightLeg.hipPivot.rotation.x = -1.28;
+        rig.rightLeg.kneePivot.rotation.x = 1.28;
+        const tCycle = elapsed * 17 + rig.phaseOffset;
+        rig.leftArm.shoulderPivot.rotation.x = -0.68;
+        rig.leftArm.elbowPivot.rotation.x = -0.82 + Math.sin(tCycle) * 0.16;
+        rig.rightArm.shoulderPivot.rotation.x = -0.68;
+        rig.rightArm.elbowPivot.rotation.x = -0.82 + Math.cos(tCycle) * 0.16;
+        rig.headGroup.rotation.y = Math.sin(elapsed * 1.8) * 0.18;
+        rig.headGroup.rotation.z = 0;
     } else {
-        // DE PIE EN JUNTA / RACKS SQL / OFICINA DEL PATRÓN
-        const lookCenterYaw = rig.zone === 'OFICINA_PATRON' ? Math.PI : Math.atan2(-rig.root.position.x, -rig.root.position.z);
+        // DE PIE EN JUNTA / RACKS SQL / ZONA QA / OFICINA DEL PATRÓN
+        const lookCenterYaw = (rig.zone === 'OFICINA_PATRON' || rig.zone === 'ZONA_QA')
+            ? Math.PI
+            : Math.atan2(-rig.root.position.x, -rig.root.position.z);
         rig.root.rotation.y = lerpAngle(rig.root.rotation.y, lookCenterYaw, 0.12);
         rig.bodyPivot.position.y = 0;
         rig.leftLeg.hipPivot.rotation.x = 0; rig.leftLeg.kneePivot.rotation.x = 0;
@@ -1623,17 +1831,14 @@ function onPointerUp(e) {
         if (!cur) continue;
 
         if (cur.userData.type === 'BOSS') {
-            focusZone(cur.userData.code === 'PATRON_ALAN' ? 'OFICINA_ALAN' : 'OFICINA_MAG');
-            if (dotNetRef) dotNetRef.invokeMethodAsync('OnOficinaPatronClickedFromCanvas');
+            const isAlan = cur.userData.code === 'PATRON_ALAN';
+            focusZone(isAlan ? 'OFICINA_ALAN' : 'OFICINA_MAG');
+            if (dotNetRef) dotNetRef.invokeMethodAsync('OnOficinaPatronClickedFromCanvas', isAlan ? 1 : 2);
             return;
         }
         if (cur.userData.type === 'AGENT') {
             seleccionadoKey = cur.userData.code;
-            Object.values(agentRigs).forEach(r => {
-                const elegido = r.root.userData.code === seleccionadoKey;
-                r.thoughtEl.textContent = elegido ? (r.detalle || '') : (r.viaje && r.viaje.enSala ? r.viaje.nota : '');
-                r.thoughtEl.style.display = r.thoughtEl.textContent ? 'block' : 'none';
-            });
+            Object.values(agentRigs).forEach(r => pintarGlobo(r));
             focusAgent(cur.userData.code);
             if (dotNetRef) dotNetRef.invokeMethodAsync('OnAgenteClickedFromCanvas', cur.userData.code);
             return;
@@ -1641,7 +1846,7 @@ function onPointerUp(e) {
         if (cur.userData.type === 'ZONE') {
             focusZone(cur.userData.zoneId);
             if (String(cur.userData.zoneId || '').startsWith('OFICINA_') && dotNetRef) {
-                dotNetRef.invokeMethodAsync('OnOficinaPatronClickedFromCanvas');
+                dotNetRef.invokeMethodAsync('OnOficinaPatronClickedFromCanvas', cur.userData.zoneId === 'OFICINA_ALAN' ? 1 : 2);
             }
             return;
         }
@@ -1654,6 +1859,28 @@ function focusZone(zoneId) {
     if (zoneId === 'OVERVIEW') {
         flyGoalTarget.set(0, 0.3, -1);
         flyGoalCamPos.set(12, 56, 44);
+        flyActive = true;
+        return;
+    }
+    const VIRTUAL_TARGETS = {
+        OFICINA_PATRON: { x: 228, y: 112 },
+        OFICINA_MAG:    { x: 228, y: 112 },
+        OFICINA_ALAN:   { x: 872, y: 112 },
+        ZONA_QA:        { x: 180, y: 585 },
+        ZONA_QA_ALAN:   { x: 900, y: 470 },
+        CUB_GEO:        { x: 100, y: 310 },
+        CUB_NEG:        { x: 230, y: 310 },
+        CUB_LAN:        { x: 360, y: 310 },
+        CUB_CON:        { x: 100, y: 460 },
+        CUB_SAN:        { x: 230, y: 460 },
+        CUB_QA:         { x: 150, y: 590 }
+    };
+    if (VIRTUAL_TARGETS[zoneId]) {
+        const vt = VIRTUAL_TARGETS[zoneId];
+        const tx = to3DX(vt.x);
+        const tz = to3DZ(vt.y);
+        flyGoalTarget.set(tx, 1.0, tz);
+        flyGoalCamPos.set(tx + 7.2, 9.2, tz + 9.8);
         flyActive = true;
         return;
     }

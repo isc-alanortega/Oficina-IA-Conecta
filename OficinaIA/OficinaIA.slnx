@@ -1,5 +1,4 @@
 <Solution>
-  <Project Path="../EngramaCoreStandar/EngramaCoreStandar/EngramaCoreStandar.csproj" />
   <Project Path="OficinaIA.API/OficinaIA.API.csproj" />
   <Project Path="OficinaIA.PWA/OficinaIA.PWA.csproj" />
   <Project Path="OficinaIA.Share/OficinaIA.Share.csproj" />

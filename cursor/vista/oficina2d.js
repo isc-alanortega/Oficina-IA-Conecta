@@ -32,6 +32,73 @@ window.oficina2DEngine = (() => {
         return campus || vista === id;
     }
 
+    const ESCRITORIOS = {
+        "2:agente-geoconecta":      { x: 100, y: 310 },
+        "2:agente-conectanegocios": { x: 230, y: 310 },
+        "2:agente-conectalanding":  { x: 360, y: 310 },
+        "2:agente-conectacontrol":  { x: 100, y: 460 },
+        "2:agente-santiagoia":      { x: 230, y: 460 },
+        "2:agente-estratega-ia":    { x: 360, y: 460 },
+        "2:agente-qa-e2e":          { x: 150, y: 590 },
+        "2:agente-plantilla":       { x: 310, y: 590 },
+        "1:agente-geoconecta":      { x: 760, y: 310 },
+        "1:agente-conectanegocios": { x: 900, y: 310 },
+        "1:agente-conectalanding":  { x: 1030, y: 310 },
+        "1:agente-santiagoia":      { x: 760, y: 470 },
+        "1:agente-qa-e2e":          { x: 900, y: 470 },
+        "1:agente-estratega-ia":    { x: 1030, y: 470 }
+    };
+    const SLOTS_PATRON = {
+        1: [{ x: 804, y: 146 }, { x: 850, y: 146 }, { x: 896, y: 146 }, { x: 942, y: 146 }, { x: 827, y: 170 }, { x: 919, y: 170 }],
+        2: [{ x: 160, y: 146 }, { x: 206, y: 146 }, { x: 252, y: 146 }, { x: 298, y: 146 }, { x: 183, y: 170 }, { x: 275, y: 170 }]
+    };
+    const SLOTS_ARCADE = [
+        { x: 460, y: 506 }, { x: 496, y: 506 }, { x: 532, y: 506 }, { x: 568, y: 506 },
+        { x: 458, y: 538 }, { x: 492, y: 538 }, { x: 526, y: 538 }, { x: 560, y: 538 }, { x: 588, y: 538 },
+        { x: 460, y: 572 }, { x: 496, y: 572 }, { x: 532, y: 572 }, { x: 568, y: 572 },
+        { x: 478, y: 604 }, { x: 522, y: 604 }, { x: 566, y: 604 }
+    ];
+
+    function destinoAgente(a, props, idx) {
+        const oficina = a.iIdOficina || 2;
+        const key = `${oficina}:${a.vchCodigoAgente}`;
+        const desk = ESCRITORIOS[key] || { x: a.iCubiculoX || a.iPosX || 180, y: a.iCubiculoY || a.iPosY || 310 };
+        const matchEst = (estados) => props.find(p => {
+            const autor = p.iIdAgenteAutor ?? p.IIdAgenteAutor;
+            const origen = p.iIdOficinaAutor ?? p.IIdOficinaAutor ?? oficina;
+            const est = p.vchEstatus || p.VchEstatus || "";
+            return autor === a.iIdAgente && origen === oficina && estados.includes(est);
+        });
+        const ofiEst = (estados) => props.some(p => {
+            const origen = p.iIdOficinaAutor ?? p.IIdOficinaAutor;
+            const est = p.vchEstatus || p.VchEstatus || "";
+            return origen === oficina && estados.includes(est);
+        });
+
+        if (matchEst(["PLANEANDO"]) || a.vchZonaActual === "SALA_JUNTAS" || (a.vchCodigoAgente === "agente-estratega-ia" && ofiEst(["PLANEANDO"]))) {
+            const ns = a.iIdAgente || 1;
+            return { x: 502 + (ns % 3) * 48, y: 268 + (ns % 2) * 84, anim: "MEETING" };
+        }
+        if (matchEst(["VALIDANDO_QA"]) || a.vchZonaActual === "ZONA_QA" || (a.vchCodigoAgente === "agente-qa-e2e" && ofiEst(["VALIDANDO_QA"]))) {
+            const qaDesk = ESCRITORIOS[`${oficina}:agente-qa-e2e`] || (oficina === 1 ? { x: 900, y: 470 } : { x: 150, y: 590 });
+            return a.vchCodigoAgente === "agente-qa-e2e"
+                ? { x: qaDesk.x, y: qaDesk.y, anim: "TYPING" }
+                : { x: qaDesk.x + (oficina === 2 ? 56 : -56), y: qaDesk.y - 8, anim: "QA_REVIEW" };
+        }
+        if (matchEst(["APROBADO_EN_COLA", "PROGRAMANDO_WORKTREE", "CORRIGIENDO_ERRORES"]) || (a.vchZonaActual === "CUBICULO" && a.vchEstadoAnimacion === "BUILDING")) {
+            return { x: desk.x, y: desk.y, anim: "TYPING" };
+        }
+        const firma = matchEst(["PENDIENTE_FIRMA_PATRON", "ENTREGANDO_REPORTE"]);
+        if (firma || a.vchZonaActual === "OFICINA_PATRON") {
+            const destOfi = firma ? ((firma.iIdOficinaDestino ?? firma.IIdOficinaDestino) || oficina) : oficina;
+            const slots = SLOTS_PATRON[destOfi] || SLOTS_PATRON[2];
+            const p = slots[(idx ?? (a.iIdAgente || 0)) % slots.length];
+            return { x: p.x, y: p.y, anim: "WAITING_APPROVAL" };
+        }
+        const s = SLOTS_ARCADE[(idx ?? Math.max(0, (a.iIdAgente || 1) - 1)) % SLOTS_ARCADE.length];
+        return { x: s.x, y: s.y, anim: "PLAYING_GAMES" };
+    }
+
     function init(canvasId, netRef, initialSnapshot) {
         canvas = document.getElementById(canvasId);
         if (!canvas) return;
@@ -64,11 +131,14 @@ window.oficina2DEngine = (() => {
         const list = snapshot.agentes || snapshot.Agentes || [];
         const seen = new Set();
 
-        list.forEach(a => {
+        list.forEach((a, idx) => {
             const code = `${a.iIdOficina || 0}:${a.vchCodigoAgente}`;
             seen.add(code);
-            const targetX = a.iPosX || 180;
-            const targetY = a.iPosY || 180;
+            const dest = destinoAgente(a, props, idx);
+            const targetX = dest.x;
+            const targetY = dest.y;
+            const homeX = a.iPosX || 180;
+            const homeY = a.iPosY || 180;
 
             if (!sprites[code]) {
                 sprites[code] = {
@@ -76,11 +146,11 @@ window.oficina2DEngine = (() => {
                     name: a.nvchRolCorto || a.nvchNombreMostrar,
                     role: a.nvchRolCorto,
                     color: a.vchColorAvatar || "#3B82F6",
-                    x: targetX,
-                    y: targetY,
+                    x: homeX,
+                    y: homeY,
                     tx: targetX,
                     ty: targetY,
-                    anim: a.vchEstadoAnimacion || "TYPING",
+                    anim: dest.anim,
                     thought: "",
                     active: a.bAutonomoActivo !== false
                 };
@@ -89,7 +159,7 @@ window.oficina2DEngine = (() => {
                 sprites[code].color = a.vchColorAvatar || "#3B82F6";
                 sprites[code].tx = targetX;
                 sprites[code].ty = targetY;
-                sprites[code].anim = a.vchEstadoAnimacion || "TYPING";
+                sprites[code].anim = dest.anim;
                 sprites[code].thought = "";
                 sprites[code].name = a.nvchRolCorto || a.nvchNombreMostrar;
                 sprites[code].active = a.bAutonomoActivo !== false;
