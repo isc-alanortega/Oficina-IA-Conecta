@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runner de la oficina de Magdaleno. Solo cursor-agent y solo su worktree."""
+"""Runner de la oficina de Magdaleno con Worktree Permanente por Agente y Ahorro de Tokens."""
 import argparse
 import json
 import os
@@ -50,22 +50,28 @@ def main() -> None:
     if not cli:
         rechazar("No está cursor-agent en PATH.")
 
-    rama = f"agentes/{args.agente.replace('agente-', '')}/{args.folio.lower()}"
-    worktree = os.path.join(WORKTREES, args.folio)
+    short = args.agente.replace("agente-", "")
+    rama = f"worktree/{short}"
+    worktree = os.path.join(WORKTREES, args.agente)
     os.makedirs(WORKTREES, exist_ok=True)
-    if not os.path.isdir(worktree):
-        codigo = subprocess.run(
-            ["git", "-C", repo, "worktree", "add", worktree, "-b", rama],
-            capture_output=True, text=True
+    if not os.path.isdir(worktree) or not os.path.exists(os.path.join(worktree, ".git")):
+        subprocess.run(["git", "-C", repo, "worktree", "prune"], capture_output=True, text=True)
+        chk = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", rama], capture_output=True, text=True)
+        cmd_wt = (
+            ["git", "-C", repo, "worktree", "add", "--force", worktree, rama]
+            if chk.returncode == 0
+            else ["git", "-C", repo, "worktree", "add", "--force", worktree, "-b", rama]
         )
+        codigo = subprocess.run(cmd_wt, capture_output=True, text=True)
         if codigo.returncode != 0:
-            rechazar(codigo.stderr[-500:] or "No se pudo crear el worktree.")
+            rechazar(codigo.stderr[-500:] or "No se pudo preparar el worktree permanente del agente.")
 
     with open(args.plan_file, encoding="utf-8") as handle:
-        plan = handle.read()
+        plan = handle.read()[:3800]
     prompt = (
-        f"Trabaja solo dentro de {worktree}. No abras otros repos. "
-        f"Título: {args.titulo}\n{plan}"
+        f"MODO AHORRO DE TOKENS — Trabaja SOLO dentro de tu worktree permanente {worktree} ({rama}). "
+        f"No leas manuales externos ni abras otros repos. Ve directo al código objetivo.\n"
+        f"Folio: {args.folio} | Título: {args.titulo}\n{plan}"
     )
     proc = subprocess.run(
         [cli, "-p", "--force", "--output-format", "stream-json", prompt],
@@ -73,6 +79,14 @@ def main() -> None:
         capture_output=True,
         text=True,
     )
+    st = subprocess.run(["git", "-C", worktree, "status", "--porcelain"], capture_output=True, text=True)
+    if (st.stdout or "").strip():
+        subprocess.run(["git", "-C", worktree, "add", "-A"], capture_output=True, text=True)
+        subprocess.run(
+            ["git", "-C", worktree, "commit", "-m", f"feat({args.folio.lower()}): {args.titulo[:65]} [Cursor {args.agente}]"],
+            capture_output=True,
+            text=True,
+        )
     print("===RESULT_JSON_START===")
     print(json.dumps({
         "ok": proc.returncode == 0,

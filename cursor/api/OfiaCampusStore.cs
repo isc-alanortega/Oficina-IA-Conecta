@@ -345,7 +345,7 @@ namespace OficinaIA.API.Services
         {
             _oficinas.Add(Ofi(1, "Oficina de Alan", "Alan", @"D:\Proyectos", "antigravity", null, "PATRON_ALAN"));
             _oficinas.Add(Ofi(2, "Oficina de Magdaleno", "Magdaleno", @"C:\AgenteConecta", "cursor", HashPuenteMagdaleno, "PATRON_MAGDALENO"));
-            Ag(1, "agente-geoconecta", "Ing. GeoConecta", "Geo", "#10B981", "GeoConecta", @"D:\Proyectos\GeoConecta", "GCIA", true, 760, 310, "GeoConecta solo lectura.");
+            Ag(1, "agente-geoconecta", "Ing. GeoConecta", "Geo", "#10B981", "GeoConecta", @"D:\Proyectos\GeoConecta", "GCIA", false, 760, 310, "Ala de Alan. GeoConecta.");
             Ag(1, "agente-conectanegocios", "Ing. Negocios", "Negocios", "#3B82F6", "ConectaNegocios", @"D:\Proyectos\ConectaNegocios", "CNIA", false, 900, 310, "Ala de Alan. ConectaNegocios.");
             Ag(1, "agente-conectalanding", "Esp. Landing", "Landing", "#EC4899", "Landing", @"D:\Proyectos\Repo Conecta Negocios Landing", "", false, 1030, 310, "Ala de Alan. Landing.");
             Ag(1, "agente-santiagoia", "Ing. SantiagoIA", "Santiago", "#8B5CF6", "Santiago", @"D:\Proyectos\SANTIAGOIA", "SCIA", false, 760, 470, "Santiago de la oficina de Alan.");
@@ -626,11 +626,13 @@ namespace OficinaIA.API.Services
             _huellaSql = null;
         }
 
-        internal async Task<OfiaTrabajoLocal?> ReclamarSiguienteTrabajoLocalAsync(int iIdOficina)
+        internal async Task<OfiaTrabajoLocal?> ReclamarSiguienteTrabajoLocalAsync(
+            int iIdOficina,
+            IReadOnlyCollection<string>? agentesOcupados = null)
         {
             var cs = OfiaCampusSql.Cadena(_config);
             if (cs == null) return null;
-            var t = await OfiaCampusSql.ReclamarSiguienteTrabajoLocalAsync(cs, iIdOficina);
+            var t = await OfiaCampusSql.ReclamarSiguienteTrabajoLocalAsync(cs, iIdOficina, agentesOcupados);
             if (t != null) _huellaSql = null;
             return t;
         }
@@ -692,7 +694,7 @@ namespace OficinaIA.API.Services
         {
             if (x.iIdOficinaDestino != iIdOficina || x.vchEstatus != "APROBADO_EN_COLA") return false;
             var autor = _agentes.FirstOrDefault(a => a.iIdAgente == x.iIdAgenteAutor);
-            return autor != null && !autor.bSoloLectura && autor.iIdOficina == iIdOficina;
+            return autor != null && (!autor.bSoloLectura || iIdOficina == 1) && autor.iIdOficina == iIdOficina;
         }
 
         private void Evento(int oficina, OfiaAgenteEstado ag, int propuesta, string tipo, string texto)

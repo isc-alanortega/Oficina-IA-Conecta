@@ -873,8 +873,8 @@ namespace OficinaIA.API.Services
                 var bridgeSecret = _config["OficinaIA:BridgeSharedSecret"] ?? "OFIA-LOCAL-BRIDGE-2026";
                 var serverAddr = _server.Features.Get<IServerAddressesFeature>()?.Addresses.FirstOrDefault() ?? "http://localhost:5180";
 
-                var rama = $"agentes/{tarea.vchCodigoAgente.Replace("agente-", "")}/{tarea.vchFolio.ToLowerInvariant()}";
-                var worktreeRoot = Path.Combine(root, ".worktrees", tarea.vchFolio);
+                var rama = $"worktree/{tarea.vchCodigoAgente.Replace("agente-", "")}";
+                var worktreeRoot = Path.Combine(root, ".worktrees", tarea.vchCodigoAgente);
 
                 await repo.SaveAgenteEstadoAsync(new spSaveOfiaAgenteEstado.Request
                 {

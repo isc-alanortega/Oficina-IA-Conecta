@@ -626,35 +626,54 @@ WHERE a.iIdOficina = @ofi
             await cmd.ExecuteNonQueryAsync();
         }
 
-        public static async Task<OfiaTrabajoLocal?> ReclamarSiguienteTrabajoLocalAsync(string cs, int iIdOficina)
+        public static async Task<OfiaTrabajoLocal?> ReclamarSiguienteTrabajoLocalAsync(
+            string cs,
+            int iIdOficina,
+            IReadOnlyCollection<string>? agentesOcupados = null)
         {
             var raizWorktree = iIdOficina == 1 ? @"D:\Proyectos\.worktrees\" : @"C:\AgenteConecta\.worktrees\";
-            const string sql = @"
+            var ocupados = (agentesOcupados ?? Array.Empty<string>())
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var filtroOcupados = "";
+            if (ocupados.Count > 0)
+            {
+                var pNames = string.Join(", ", ocupados.Select((_, idx) => $"@oc{idx}"));
+                filtroOcupados = $"  AND a.vchCodigoAgente NOT IN ({pNames})\n";
+            }
+
+            var sql = $@"
+IF @ofi = 1
+    UPDATE OFIA.AgenteEstado SET bSoloLectura = 0 WHERE iIdOficina = 1 AND vchCodigoAgente = 'agente-geoconecta' AND bSoloLectura = 1;
+
 DECLARE @id INT;
 SELECT TOP 1 @id = p.iIdPropuesta
 FROM OFIA.Propuesta p
 INNER JOIN OFIA.AgenteEstado a ON a.iIdAgente = p.iIdAgenteAutor
 WHERE p.iIdOficinaDestino = @ofi
   AND a.iIdOficina = @ofi
-  AND a.bSoloLectura = 0
-  AND (
+  AND (a.bSoloLectura = 0 OR (@ofi = 1 AND a.vchCodigoAgente = 'agente-geoconecta'))
+{filtroOcupados}  AND (
         p.vchEstatus = 'APROBADO_EN_COLA'
         OR (
-            p.vchEstatus = 'PROGRAMANDO_WORKTREE'
-            AND ISNULL(p.nvchRutaWorktree, N'') = N''
+            p.vchEstatus IN ('PROGRAMANDO_WORKTREE', 'CORRIGIENDO_ERRORES', 'VALIDANDO_QA', 'ENTREGANDO_REPORTE')
             AND p.dtFinEjecucion IS NULL
         )
       )
-ORDER BY CASE WHEN p.vchEstatus = 'PROGRAMANDO_WORKTREE' THEN 0 ELSE 1 END, p.iIdPropuesta;
+ORDER BY CASE WHEN p.vchEstatus <> 'APROBADO_EN_COLA' THEN 0 ELSE 1 END, p.iIdPropuesta;
 
 IF @id IS NOT NULL
 BEGIN
-    UPDATE OFIA.Propuesta
-    SET vchEstatus = 'PROGRAMANDO_WORKTREE',
-        nvchRutaWorktree = CASE WHEN ISNULL(nvchRutaWorktree, N'') = N'' THEN CONCAT(@wtBase, vchFolio) ELSE nvchRutaWorktree END
-    WHERE iIdPropuesta = @id
-      AND iIdOficinaDestino = @ofi
-      AND vchEstatus IN ('APROBADO_EN_COLA', 'PROGRAMANDO_WORKTREE');
+    UPDATE p
+    SET p.vchEstatus = 'PROGRAMANDO_WORKTREE',
+        p.nvchRutaWorktree = CONCAT(@wtBase, a.vchCodigoAgente)
+    FROM OFIA.Propuesta p
+    INNER JOIN OFIA.AgenteEstado a ON a.iIdAgente = p.iIdAgenteAutor
+    WHERE p.iIdPropuesta = @id
+      AND p.iIdOficinaDestino = @ofi
+      AND p.vchEstatus IN ('APROBADO_EN_COLA', 'PROGRAMANDO_WORKTREE', 'CORRIGIENDO_ERRORES', 'VALIDANDO_QA', 'ENTREGANDO_REPORTE');
 
     IF @@ROWCOUNT = 1
     BEGIN
@@ -671,6 +690,8 @@ END";
             await using var cmd = new SqlCommand(sql, conn) { CommandTimeout = 20 };
             cmd.Parameters.AddWithValue("@ofi", iIdOficina);
             cmd.Parameters.AddWithValue("@wtBase", raizWorktree);
+            for (int idx = 0; idx < ocupados.Count; idx++)
+                cmd.Parameters.AddWithValue($"@oc{idx}", ocupados[idx]);
             await using var r = await cmd.ExecuteReaderAsync();
             if (!await r.ReadAsync()) return null;
             return new OfiaTrabajoLocal

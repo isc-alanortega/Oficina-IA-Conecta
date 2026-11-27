@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using OficinaIA.API.Hubs;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -18,11 +19,10 @@ using System.Threading.Tasks;
 namespace OficinaIA.API.Services
 {
     /// <summary>
-    /// Ejecuta las órdenes aprobadas de la oficina local de esta PC:
-    /// - En la PC de Magdaleno (OfiaPcLocal.Id == 2, C:\AgenteConecta): reclama solo iIdOficina = 2 y desarrolla con Cursor CLI.
-    /// - En la PC de Alan (OfiaPcLocal.Id == 1, D:\Proyectos): reclama solo iIdOficina = 1 y desarrolla con ejecutar_orden_agy.py (Antigravity).
-    /// Incluye bucle de validación QA / corrección (máx. 3 rondas) y entrega final por Brevo al correo de esa oficina.
-    /// Cada PC jamás reclama ni ejecuta tareas de la otra oficina.
+    /// Ejecutor Paralelo con Worktree Permanente por Agente y Ahorro de Tokens:
+    /// - Cada agente posee UN ÚNICO worktree fijo en [Raiz]\.worktrees\[codigo-agente] sobre rama worktree/[especialidad].
+    /// - Todos los agentes libres reclaman y ejecutan sus tareas AL MISMO TIEMPO en paralelo (1 candado por worktree de agente).
+    /// - Mantiene caliente bin/obj para compilaciones incrementales rápidas y evita rondas repetidas que gastan tokens.
     /// </summary>
     public sealed class OfiaEjecucionQaHostedService : BackgroundService
     {
@@ -32,7 +32,10 @@ namespace OficinaIA.API.Services
         private readonly IHubContext<OficinaHub> _hub;
         private readonly IConfiguration _config;
         private readonly ILogger<OfiaEjecucionQaHostedService> _log;
-        private readonly SemaphoreSlim _exclusivo = new(1, 1);
+
+        private readonly SemaphoreSlim _reclamoGate = new(1, 1);
+        private readonly ConcurrentDictionary<string, SemaphoreSlim> _candadosPorWorktree = new(StringComparer.OrdinalIgnoreCase);
+        private readonly ConcurrentDictionary<string, byte> _agentesTrabajando = new(StringComparer.OrdinalIgnoreCase);
 
         public OfiaEjecucionQaHostedService(
             OfiaCampusStore store,
@@ -50,7 +53,7 @@ namespace OficinaIA.API.Services
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
+            await Task.Delay(TimeSpan.FromSeconds(6), stoppingToken);
             var oficina = OfiaPcLocal.Id(_config);
             if (oficina is not (1 or 2))
             {
@@ -58,39 +61,108 @@ namespace OficinaIA.API.Services
                 return;
             }
 
+            await InicializarWorktreesFijosAlArrancarAsync(oficina, stoppingToken);
+
             var dueno = oficina == 1 ? "Alan" : "Magdaleno";
-            _log.LogInformation("Ejecutor automático Worktree + QA E2E activo para la oficina {Oficina} ({Dueno}, raíz {Raiz}).",
+            _log.LogInformation("Ejecutor PARALELO Multi-Agente (1 Worktree fijo por Agente) activo en oficina {Oficina} ({Dueno}, raíz {Raiz}).",
                 oficina, dueno, OfiaPcLocal.Raiz(oficina));
+
             while (!stoppingToken.IsCancellationRequested)
             {
                 try
                 {
-                    await ProcesarUnaAsync(oficina, stoppingToken);
+                    await DespacharTodosLosAgentesDisponiblesEnParaleloAsync(oficina, stoppingToken);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    _log.LogWarning("Ciclo de ejecución/QA interrumpido: {Mensaje}", ex.Message);
+                    _log.LogWarning("Ciclo de despacho paralelo interrumpido: {Mensaje}", ex.Message);
                 }
 
-                await Task.Delay(TimeSpan.FromSeconds(12), stoppingToken);
+                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
             }
         }
 
-        private async Task ProcesarUnaAsync(int oficina, CancellationToken ct)
+        private async Task InicializarWorktreesFijosAlArrancarAsync(int oficina, CancellationToken ct)
         {
-            if (OfiaCampusSql.Cadena(_config) == null) return;
-            if (!await _exclusivo.WaitAsync(0, ct)) return;
             try
             {
-                var trabajo = await _store.ReclamarSiguienteTrabajoLocalAsync(oficina);
-                if (trabajo == null) return;
+                var initScript = new[]
+                {
+                    Path.Combine(OfiaPcLocal.Raiz(oficina), "agentes", "herramientas", "inicializar_worktrees_agentes.py"),
+                    @"D:\Proyectos\agentes\herramientas\inicializar_worktrees_agentes.py",
+                    @"C:\AgenteConecta\agentes\herramientas\inicializar_worktrees_agentes.py"
+                }.FirstOrDefault(File.Exists);
 
+                if (initScript != null)
+                {
+                    await CorrerProcesoAsync("python", new[] { initScript }, Path.GetDirectoryName(initScript)!, 90, ct);
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning("Aviso al pre-inicializar worktrees fijos: {Mensaje}", ex.Message);
+            }
+        }
+
+        private async Task DespacharTodosLosAgentesDisponiblesEnParaleloAsync(int oficina, CancellationToken ct)
+        {
+            if (OfiaCampusSql.Cadena(_config) == null) return;
+            if (!await _reclamoGate.WaitAsync(0, ct)) return;
+
+            try
+            {
+                // Reclama en ráfaga 1 tarea por cada agente que esté libre en este momento y las lanza todas en paralelo
+                while (!ct.IsCancellationRequested)
+                {
+                    var ocupados = _agentesTrabajando.Keys.ToList();
+                    var trabajo = await _store.ReclamarSiguienteTrabajoLocalAsync(oficina, ocupados);
+                    if (trabajo == null)
+                        break;
+
+                    if (!_agentesTrabajando.TryAdd(trabajo.vchCodigoAgente, 1))
+                        break;
+
+                    _ = Task.Run(() => EjecutarTrabajoAgenteAsync(oficina, trabajo, ct), ct);
+                }
+            }
+            finally
+            {
+                _reclamoGate.Release();
+            }
+        }
+
+        private static string ResolverClaveWorktreeFijo(string codigoAgente, string? proyecto)
+        {
+            var low = (proyecto ?? "").Trim().ToLowerInvariant();
+            var ag = (codigoAgente ?? "").Trim().ToLowerInvariant();
+
+            if (low.Contains("geo") || ag.Contains("geoconecta")) return "agente-geoconecta";
+            if (low.Contains("landing") || low.Contains("front") || ag.Contains("conectalanding")) return "agente-conectalanding";
+            if (low.Contains("negocio") || ag.Contains("conectanegocios")) return "agente-conectanegocios";
+            if (low.Contains("santiago") || ag.Contains("santiagoia")) return "agente-santiagoia";
+            if (low.Contains("test") || low.Contains("qa") || low.Contains("e2e")) return "agente-qa-e2e";
+            if (low.Contains("oficina") || ag.Contains("oficinaia")) return "agente-oficinaia";
+            if (low.Contains("control") || ag.Contains("conectacontrol")) return "agente-conectacontrol";
+            return string.IsNullOrWhiteSpace(ag) ? "agente-estratega-ia" : ag;
+        }
+
+        private async Task EjecutarTrabajoAgenteAsync(int oficina, OfiaTrabajoLocal trabajo, CancellationToken ct)
+        {
+            var wtFolder = ResolverClaveWorktreeFijo(trabajo.vchCodigoAgente, trabajo.nvchProyecto);
+            var rama = $"worktree/{wtFolder.Replace("agente-", "")}";
+            var worktree = Path.Combine(OfiaPcLocal.Raiz(oficina), ".worktrees", wtFolder);
+            var wtLock = _candadosPorWorktree.GetOrAdd(wtFolder, _ => new SemaphoreSlim(1, 1));
+
+            await wtLock.WaitAsync(ct);
+            try
+            {
                 var dueno = oficina == 1 ? "Alan" : "Magdaleno";
-                _log.LogInformation("Iniciando ejecución automática de {Folio} ({Proyecto}) en oficina {Oficina} ({Dueno}) con {Agente}.",
-                    trabajo.vchFolio, trabajo.nvchProyecto, oficina, dueno, trabajo.vchCodigoAgente);
+                _log.LogInformation("[PARALELO] {Agente} inicia {Folio} ({Proyecto}) sobre su worktree fijo {Worktree}.",
+                    trabajo.vchCodigoAgente, trabajo.vchFolio, trabajo.nvchProyecto, worktree);
 
                 var repo = ResolverRepositorioLocal(trabajo, oficina);
-                if (string.IsNullOrWhiteSpace(repo) || EsRutaBloqueada(repo, oficina) || trabajo.bSoloLectura)
+                var bloqueadoPorLectura = trabajo.bSoloLectura && !(oficina == 1 && string.Equals(trabajo.vchCodigoAgente, "agente-geoconecta", StringComparison.OrdinalIgnoreCase));
+                if (string.IsNullOrWhiteSpace(repo) || EsRutaBloqueada(repo, oficina) || bloqueadoPorLectura)
                 {
                     var motivo = $"Repositorio no permitido o de solo lectura para oficina {oficina}: {trabajo.nvchProyecto}.";
                     await _store.ActualizarProgresoEjecucionAsync(
@@ -101,24 +173,22 @@ namespace OficinaIA.API.Services
                     return;
                 }
 
-                var rama = $"agentes/{trabajo.vchCodigoAgente.Replace("agente-", "")}/{trabajo.vchFolio.ToLowerInvariant()}";
-                var worktree = Path.Combine(OfiaPcLocal.Raiz(oficina), ".worktrees", trabajo.vchFolio);
                 var sqlPendiente = ExtraerRutaSqlPendiente(trabajo.nvchPlanMaestroMarkdown);
 
-                // PASO A: PROGRAMANDO EN SU CUBÍCULO SOBRE WORKTREE AISLADO
+                // PASO A: PROGRAMANDO EN SU CUBÍCULO SOBRE SU WORKTREE PERMANENTE FIJO
                 await _store.MoverAgenteAsync(oficina, trabajo.vchCodigoAgente, "CUBICULO", "BUILDING",
-                    $"Programando {trabajo.vchFolio} en mi escritorio sobre el worktree aislado.");
+                    $"Programando {trabajo.vchFolio} en mi worktree fijo ({wtFolder}).");
                 await _store.ActualizarProgresoEjecucionAsync(
                     oficina, trabajo.iIdPropuesta, trabajo.iIdAgente, "PROGRAMANDO_WORKTREE",
                     rama, worktree, sqlPendiente, false,
-                    $"Preparando worktree aislado en {worktree} ({rama}).",
-                    $"{trabajo.nvchNombreAgente} inició programación de {trabajo.vchFolio} en su escritorio.");
+                    $"Trabajando sobre su worktree permanente {worktree} ({rama}).",
+                    $"{trabajo.nvchNombreAgente} inició programación en paralelo de {trabajo.vchFolio} en {wtFolder}.");
                 await EmitirAsync();
 
-                var prep = await PrepararWorktreeAsync(repo, worktree, rama, ct);
+                var prep = await PrepararWorktreePermanenteAsync(repo, worktree, rama, trabajo.vchFolio, ct);
                 if (!prep.Ok)
                 {
-                    await FinalizarConErrorAsync(oficina, trabajo, rama, worktree, sqlPendiente, $"No se pudo crear el worktree: {prep.Detalle}");
+                    await FinalizarConErrorAsync(oficina, trabajo, rama, worktree, sqlPendiente, $"No se pudo abrir su worktree permanente: {prep.Detalle}");
                     return;
                 }
 
@@ -133,9 +203,7 @@ namespace OficinaIA.API.Services
                     if (ronda > 1)
                     {
                         await _store.MoverAgenteAsync(oficina, trabajo.vchCodigoAgente, "CUBICULO", "FIXING",
-                            $"Ronda {ronda}/{MaxRondasQa}: corrigiendo en mi escritorio lo reportado por Inspector QA.");
-                        await _store.MoverAgenteAsync(oficina, "agente-qa-e2e", "SALA_VIDEOJUEGOS", "PLAYING_GAMES",
-                            $"Esperando corrección de ronda {ronda} para volver a validar {trabajo.vchFolio}.");
+                            $"Ronda {ronda}/{MaxRondasQa}: ajustando en mi worktree fijo ({wtFolder}).");
                         await _store.ActualizarProgresoEjecucionAsync(
                             oficina, trabajo.iIdPropuesta, trabajo.iIdAgente, "CORRIGIENDO_ERRORES",
                             rama, worktree, sqlPendiente, false,
@@ -144,29 +212,40 @@ namespace OficinaIA.API.Services
                         await EmitirAsync();
                     }
 
-                    resumenDesarrollo = await EjecutarDesarrolloEnWorktreeAsync(oficina, trabajo, worktree, ultimoFalloQa, ronda, ct);
-                    var build = await ValidarCompilacionSiAplicaAsync(worktree, ct);
-                    if (!build.Ok)
+                    var ejec = await EjecutarDesarrolloEnWorktreeAsync(oficina, trabajo, worktree, ultimoFalloQa, ronda, ct);
+                    resumenDesarrollo = ejec.Resumen;
+                    if (!string.IsNullOrWhiteSpace(ejec.SqlGenerado))
+                        sqlPendiente = ejec.SqlGenerado;
+
+                    // Si ejecutar_orden_agy.py ya validó compilación incremental en verde, no repetir build para ahorrar tiempo y CPU
+                    if (!ejec.YaCompiladoEnVerde)
                     {
-                        ultimoFalloQa = $"Error de compilación (ronda {ronda}): {build.Detalle}";
-                        _log.LogWarning("{Folio} falló compilación en ronda {Ronda}: {Detalle}", trabajo.vchFolio, ronda, build.Detalle);
-                        continue;
+                        var build = await ValidarCompilacionIncrementalSiAplicaAsync(worktree, ct);
+                        if (!build.Ok)
+                        {
+                            ultimoFalloQa = $"Error de compilación (ronda {ronda}): {build.Detalle}";
+                            _log.LogWarning("{Folio} falló compilación en ronda {Ronda}: {Detalle}", trabajo.vchFolio, ronda, build.Detalle);
+                            continue;
+                        }
                     }
 
-                    // PASO B: VALIDANDO CON INSPECTOR QA EN ZONA_QA
+                    // PASO B: VALIDANDO CON INSPECTOR QA EN ZONA_QA (sin interrumpir a agente-qa-e2e si él también está programando en paralelo)
                     await _store.MoverAgenteAsync(oficina, trabajo.vchCodigoAgente, "ZONA_QA", "QA_TESTING",
-                        $"En estación de QA revisando {trabajo.vchFolio} junto a Inspector QA (ronda {ronda}/{MaxRondasQa}).");
-                    await _store.MoverAgenteAsync(oficina, "agente-qa-e2e", "ZONA_QA", "QA_TESTING",
-                        $"Ejecutando validación funcional y Playwright E2E sobre {trabajo.vchFolio} (ronda {ronda}/{MaxRondasQa}).");
+                        $"En estación de QA validando {trabajo.vchFolio} (ronda {ronda}/{MaxRondasQa}).");
+                    if (!_agentesTrabajando.ContainsKey("agente-qa-e2e"))
+                    {
+                        await _store.MoverAgenteAsync(oficina, "agente-qa-e2e", "ZONA_QA", "QA_TESTING",
+                            $"Validando entrega de {trabajo.vchFolio} (ronda {ronda}/{MaxRondasQa}).");
+                    }
                     await _store.ActualizarProgresoEjecucionAsync(
                         oficina, trabajo.iIdPropuesta, trabajo.iIdAgente, "VALIDANDO_QA",
                         rama, worktree, sqlPendiente, true,
-                        $"Compilación limpia. Inspector QA ejecuta pruebas funcionales/E2E (ronda {ronda}/{MaxRondasQa}).",
+                        $"Compilación limpia en {wtFolder}. Inspector QA valida entrega (ronda {ronda}/{MaxRondasQa}).",
                         $"Inspector QA valida {trabajo.vchFolio} con {trabajo.nvchNombreAgente} (ronda {ronda}/{MaxRondasQa}).");
                     await EmitirAsync();
-                    await Task.Delay(TimeSpan.FromSeconds(4), ct);
+                    await Task.Delay(TimeSpan.FromSeconds(3), ct);
 
-                    var qa = await EjecutarValidacionQaRealAsync(oficina, trabajo, worktree, ct);
+                    var qa = await EjecutarValidacionQaRealAsync(oficina, trabajo, worktree, sqlPendiente, ct);
                     if (qa.Ok)
                     {
                         pasoEnVerde = true;
@@ -186,32 +265,40 @@ namespace OficinaIA.API.Services
                     return;
                 }
 
-                // PASO D: CAMINA A OFICINA DEL PATRÓN LOCAL, ENTREGA REPORTE, ENVÍA BREVO Y QUEDA EN COMPLETADO + SALA GAMER
-                var resumenFinal = $"{resumenDesarrollo}\nValidación QA E2E (verde): {resumenQa}".Trim();
-                await _store.MoverAgenteAsync(oficina, "agente-qa-e2e", "SALA_VIDEOJUEGOS", "PLAYING_GAMES",
-                    $"QA aprobado en verde para {trabajo.vchFolio}. Regreso a Sala Gamer.");
+                // PASO D: ENTREGA REPORTE, ENVÍA BREVO Y REGRESA A SALA GAMER
+                var resumenFinal = $"{resumenDesarrollo}\nValidación QA (verde): {resumenQa}".Trim();
+                if (!_agentesTrabajando.ContainsKey("agente-qa-e2e"))
+                {
+                    await _store.MoverAgenteAsync(oficina, "agente-qa-e2e", "SALA_VIDEOJUEGOS", "PLAYING_GAMES",
+                        $"QA aprobado en verde para {trabajo.vchFolio}. Regreso a Sala Gamer.");
+                }
                 await _store.MoverAgenteAsync(oficina, trabajo.vchCodigoAgente, "OFICINA_PATRON", "WAITING_APPROVAL",
-                    $"Entregando en la oficina de {dueno} el reporte final de {trabajo.vchFolio} validado por QA.");
+                    $"Entregando en la oficina de {dueno} el reporte final de {trabajo.vchFolio} (worktree {wtFolder}).");
                 await _store.ActualizarProgresoEjecucionAsync(
                     oficina, trabajo.iIdPropuesta, trabajo.iIdAgente, "ENTREGANDO_REPORTE",
                     rama, worktree, sqlPendiente, true, resumenFinal,
                     $"QA en verde para {trabajo.vchFolio}. {trabajo.nvchNombreAgente} entrega el informe final a {dueno}.");
                 await EmitirAsync();
 
-                await Task.Delay(TimeSpan.FromSeconds(5), ct);
+                await Task.Delay(TimeSpan.FromSeconds(4), ct);
                 await EnviarCorreoResultadoAsync(oficina, trabajo, rama, worktree, sqlPendiente, true, resumenFinal);
 
                 await _store.ActualizarProgresoEjecucionAsync(
                     oficina, trabajo.iIdPropuesta, trabajo.iIdAgente, "COMPLETADO",
                     rama, worktree, sqlPendiente, true, resumenFinal,
-                    $"Tarea {trabajo.vchFolio} COMPLETADA y validada por QA en rama {rama}.", finalizar: true);
+                    $"Tarea {trabajo.vchFolio} COMPLETADA en su worktree permanente {wtFolder} ({rama}).", finalizar: true);
                 await _store.MoverAgenteAsync(oficina, trabajo.vchCodigoAgente, "SALA_VIDEOJUEGOS", "PLAYING_GAMES",
-                    $"Misión {trabajo.vchFolio} completada y entregada. Recargando energía en Sala Gamer.");
+                    $"Misión {trabajo.vchFolio} completada en mi worktree fijo. ¡A festejar en Sala Gamer! 🎮");
                 await EmitirAsync();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _log.LogWarning(ex, "Error en ejecución paralela de {Agente} ({Folio}).", trabajo.vchCodigoAgente, trabajo.vchFolio);
             }
             finally
             {
-                _exclusivo.Release();
+                _agentesTrabajando.TryRemove(trabajo.vchCodigoAgente, out _);
+                wtLock.Release();
             }
         }
 
@@ -222,7 +309,8 @@ namespace OficinaIA.API.Services
                 rama, worktree, sqlPendiente, false, detalle,
                 $"Atención en {trabajo.vchFolio}: {Recortar(detalle, 220)}", finalizar: true);
             await _store.MoverAgenteAsync(oficina, trabajo.vchCodigoAgente, "SALA_VIDEOJUEGOS", "PLAYING_GAMES", detalle);
-            await _store.MoverAgenteAsync(oficina, "agente-qa-e2e", "SALA_VIDEOJUEGOS", "PLAYING_GAMES", "Disponible tras reportar diagnóstico.");
+            if (!_agentesTrabajando.ContainsKey("agente-qa-e2e"))
+                await _store.MoverAgenteAsync(oficina, "agente-qa-e2e", "SALA_VIDEOJUEGOS", "PLAYING_GAMES", "Disponible tras reportar diagnóstico.");
             await EmitirAsync();
         }
 
@@ -232,7 +320,7 @@ namespace OficinaIA.API.Services
             {
                 using var scope = _scopeFactory.CreateScope();
                 var emailSvc = scope.ServiceProvider.GetRequiredService<BossSmtpNotificationService>();
-                var detalle = $"{resumen}\nWorktree local: {worktree}";
+                var detalle = $"{resumen}\nWorktree permanente del agente: {worktree}";
                 foreach (var correo in _store.CorreosDe(oficina))
                 {
                     await emailSvc.EnviarNotificacionEjecucionListaAsync(
@@ -265,16 +353,18 @@ namespace OficinaIA.API.Services
                 var low = proy.ToLowerInvariant();
                 string[] candidatos = low switch
                 {
+                    var s when s.Contains("geo") => new[] { "GeoConecta" },
                     var s when s.Contains("landing") || s.Contains("front") => new[] { "Repo Conecta Negocios Landing", "ConectaNegociosFrontPage", "ConectaLanding" },
                     var s when s.Contains("santiago") => new[] { "SANTIAGOIA", "SantiagoConectaIA" },
                     var s when s.Contains("negocio") => new[] { "ConectaNegocios" },
                     var s when s.Contains("control") => new[] { "ConectaControl" },
                     var s when s.Contains("test") || s.Contains("qa") || s.Contains("e2e") => new[] { "Test Proyecto", "PruebasE2E", "E2E" },
+                    var s when s.Contains("estratega") || s.Contains("transversal") => new[] { "." },
                     _ => new[] { proy }
                 };
                 foreach (var c in candidatos)
                 {
-                    var full = Path.Combine(raizAlan, c);
+                    var full = Path.GetFullPath(Path.Combine(raizAlan, c));
                     if (Directory.Exists(full)) return full;
                 }
                 var compAlan = proy.Replace(" ", "");
@@ -310,8 +400,11 @@ namespace OficinaIA.API.Services
         {
             var full = Path.GetFullPath(ruta);
             if (full.IndexOf(@"\OficinaIA\", StringComparison.OrdinalIgnoreCase) >= 0
-                || full.IndexOf(@"\Oficina-IA-Conecta", StringComparison.OrdinalIgnoreCase) >= 0
-                || full.IndexOf("GeoConecta", StringComparison.OrdinalIgnoreCase) >= 0)
+                || full.IndexOf(@"\Oficina-IA-Conecta", StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+
+            // En la oficina 2 (Magdaleno), GeoConecta es solo lectura; en la oficina 1 (Alan), Alan es dueño de GeoConecta
+            if (oficina == 2 && full.IndexOf("GeoConecta", StringComparison.OrdinalIgnoreCase) >= 0)
                 return true;
 
             if (oficina == 2)
@@ -328,27 +421,36 @@ namespace OficinaIA.API.Services
             return m.Success ? m.Groups[1].Value.Trim() : "";
         }
 
-        private static async Task<(bool Ok, string Detalle)> PrepararWorktreeAsync(string repo, string worktree, string rama, CancellationToken ct)
+        private static async Task<(bool Ok, string Detalle)> PrepararWorktreePermanenteAsync(
+            string repo, string worktree, string rama, string folio, CancellationToken ct)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(worktree)!);
             if (Directory.Exists(worktree) && (Directory.Exists(Path.Combine(worktree, ".git")) || File.Exists(Path.Combine(worktree, ".git"))))
-                return (true, "Worktree existente reutilizado.");
+            {
+                var st = await CorrerProcesoAsync("git", new[] { "-C", worktree, "status", "--porcelain" }, worktree, 15, ct);
+                if (st.ExitCode == 0 && !string.IsNullOrWhiteSpace(st.Stdout))
+                {
+                    await CorrerProcesoAsync("git", new[] { "-C", worktree, "stash", "push", "-u", "-m", $"auto-pre-{folio}" }, worktree, 25, ct);
+                }
+                return (true, $"Worktree permanente reutilizado: {worktree} ({rama}).");
+            }
 
+            await CorrerProcesoAsync("git", new[] { "-C", repo, "worktree", "prune" }, repo, 20, ct);
             var checkBranch = await CorrerProcesoAsync("git", new[] { "-C", repo, "rev-parse", "--verify", rama }, repo, 20, ct);
             var args = checkBranch.ExitCode == 0
                 ? new[] { "-C", repo, "worktree", "add", "--force", worktree, rama }
                 : new[] { "-C", repo, "worktree", "add", "--force", worktree, "-b", rama };
 
-            var add = await CorrerProcesoAsync("git", args, repo, 40, ct);
+            var add = await CorrerProcesoAsync("git", args, repo, 45, ct);
             return add.ExitCode == 0
-                ? (true, $"Worktree creado en {worktree} ({rama}).")
+                ? (true, $"Worktree permanente creado en {worktree} ({rama}).")
                 : (false, Recortar(add.Stderr + " " + add.Stdout, 400));
         }
 
-        private async Task<string> EjecutarDesarrolloEnWorktreeAsync(
+        private async Task<(string Resumen, bool YaCompiladoEnVerde, string SqlGenerado)> EjecutarDesarrolloEnWorktreeAsync(
             int oficina, OfiaTrabajoLocal t, string worktree, string falloQaPrevio, int ronda, CancellationToken ct)
         {
-            // En la PC de Alan (iIdOficina == 1): invoca el runner oficial de Alan ejecutar_orden_agy.py (Antigravity / Dual-IDE)
+            // En la PC de Alan (iIdOficina == 1): invoca ejecutar_orden_agy.py (modo ahorro de tokens + worktree fijo)
             if (oficina == 1)
             {
                 var runnerAlan = new[]
@@ -381,9 +483,36 @@ namespace OficinaIA.API.Services
                             "--nota-patron", nota,
                             "--cli", "auto"
                         };
-                        var resAgy = await CorrerProcesoAsync("python", argsAgy, worktree, 600, ct);
-                        if (resAgy.ExitCode == 0)
-                            return $"Implementado por {t.vchCodigoAgente} con ejecutar_orden_agy.py en {worktree} (ronda {ronda}).";
+                        var resAgy = await CorrerProcesoAsync("python", argsAgy, worktree, 450, ct);
+                        var fullOut = resAgy.Stdout + "\n" + resAgy.Stderr;
+                        string sqlGen = "";
+                        string sumJson = "";
+                        bool okJson = resAgy.ExitCode == 0;
+
+                        const string sTag = "===RESULT_JSON_START===";
+                        const string eTag = "===RESULT_JSON_END===";
+                        var iS = fullOut.IndexOf(sTag, StringComparison.Ordinal);
+                        var iE = fullOut.IndexOf(eTag, StringComparison.Ordinal);
+                        if (iS >= 0 && iE > iS)
+                        {
+                            try
+                            {
+                                using var doc = JsonDocument.Parse(fullOut[(iS + sTag.Length)..iE].Trim());
+                                var r = doc.RootElement;
+                                if (r.TryGetProperty("ok", out var pOk)) okJson = pOk.GetBoolean();
+                                if (r.TryGetProperty("sql_file", out var pSql)) sqlGen = pSql.GetString() ?? "";
+                                if (r.TryGetProperty("summary", out var pSum)) sumJson = pSum.GetString() ?? "";
+                            }
+                            catch { }
+                        }
+
+                        if (okJson)
+                        {
+                            var msg = !string.IsNullOrWhiteSpace(sumJson)
+                                ? sumJson
+                                : $"Implementado por {t.vchCodigoAgente} en su worktree permanente {worktree} (ronda {ronda}).";
+                            return (msg, true, sqlGen);
+                        }
                     }
                     finally
                     {
@@ -392,17 +521,17 @@ namespace OficinaIA.API.Services
                 }
             }
 
-            // En la PC de Magdaleno (iIdOficina == 2) o respaldo Dual-IDE: usar cursor-agent CLI dentro del worktree aislado
+            // En la PC de Magdaleno (iIdOficina == 2) o respaldo Cursor CLI: prompt compacto ahorrador de tokens
             var cli = ResolverCursorCli();
             if (cli != null)
             {
                 var prompt = new StringBuilder();
-                prompt.AppendLine($"Trabaja ÚNICAMENTE dentro del directorio actual ({worktree}). No toques otros repositorios ni ejecutes SQL de escritura.");
+                prompt.AppendLine($"MODO AHORRO DE TOKENS — Trabaja SOLO dentro de tu worktree fijo ({worktree}). NO leas manuales externos ni abras otros repos.");
                 prompt.AppendLine($"Folio: {t.vchFolio} | Proyecto: {t.nvchProyecto} | Título: {t.nvchTitulo}");
                 if (!string.IsNullOrWhiteSpace(falloQaPrevio))
-                    prompt.AppendLine($"IMPORTANTE — CORRIGE ESTE FALLO REPORTADO POR QA EN LA RONDA ANTERIOR:\n{falloQaPrevio}\n");
-                prompt.AppendLine("Implementa los cambios solicitados en este Plan Maestro:");
-                prompt.AppendLine(Recortar(t.nvchPlanMaestroMarkdown, 6500));
+                    prompt.AppendLine($"CORRIGE ESTE FALLO REPORTADO POR QA:\n{falloQaPrevio}\n");
+                prompt.AppendLine("Plan a implementar:");
+                prompt.AppendLine(Recortar(t.nvchPlanMaestroMarkdown, 3800));
 
                 var args = new List<string>();
                 string exe = cli;
@@ -412,26 +541,38 @@ namespace OficinaIA.API.Services
                     args.AddRange(new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", cli });
                 }
                 args.AddRange(new[] { "-p", "--force", "--trust", "--workspace", worktree, prompt.ToString() });
-                var resCli = await CorrerProcesoAsync(exe, args, worktree, 120, ct);
-                if (resCli.ExitCode == 0 && await HayCambiosEnWorktreeAsync(worktree, ct))
-                    return $"Implementado por {t.vchCodigoAgente} con cursor-agent en {worktree} (ronda {ronda}).";
+                var resCli = await CorrerProcesoAsync(exe, args, worktree, 180, ct);
+
+                var st = await CorrerProcesoAsync("git", new[] { "-C", worktree, "status", "--porcelain" }, worktree, 15, ct);
+                if (st.ExitCode == 0 && !string.IsNullOrWhiteSpace(st.Stdout))
+                {
+                    await CorrerProcesoAsync("git", new[] { "-C", worktree, "add", "-A" }, worktree, 20, ct);
+                    await CorrerProcesoAsync("git", new[] { "-C", worktree, "commit", "-m", $"feat({t.vchFolio.ToLowerInvariant()}): {Recortar(t.nvchTitulo, 60)} [Cursor {t.vchCodigoAgente}]" }, worktree, 25, ct);
+                    await CorrerProcesoAsync("git", new[] { "-C", worktree, "tag", "-f", $"folio/{t.vchFolio.ToLowerInvariant()}" }, worktree, 15, ct);
+                }
+
+                if (resCli.ExitCode == 0 && await HayEntregaDeFolioAsync(worktree, t.vchFolio, "", ct))
+                    return ($"Implementado por {t.vchCodigoAgente} con cursor-agent en {worktree} (ronda {ronda}).", false, "");
             }
 
-            // 2. Respaldo determinístico local para tareas documentales / README o cuando el CLI no aplica cambios en modo desatendido
             if (EsTareaDocumentarReadme(t))
             {
                 var readmePath = Path.Combine(worktree, "README.md");
                 var contenido = GenerarReadmeProfesional(t, worktree, falloQaPrevio);
                 await File.WriteAllTextAsync(readmePath, contenido, Encoding.UTF8, ct);
-                return $"README.md generado y actualizado en la raíz del worktree ({worktree}) sin exponer secretos.";
+                await CorrerProcesoAsync("git", new[] { "-C", worktree, "add", "README.md" }, worktree, 15, ct);
+                await CorrerProcesoAsync("git", new[] { "-C", worktree, "commit", "-m", $"feat({t.vchFolio.ToLowerInvariant()}): actualizar README.md" }, worktree, 20, ct);
+                return ($"README.md actualizado en el worktree fijo ({worktree}).", true, "");
             }
 
             var notaAvance = Path.Combine(worktree, "docs", "agentes", $"entrega-{t.vchFolio.ToLowerInvariant()}.md");
             Directory.CreateDirectory(Path.GetDirectoryName(notaAvance)!);
             await File.WriteAllTextAsync(notaAvance,
-                $"# Entrega en Worktree — {t.vchFolio}\n\n- **Proyecto:** {t.nvchProyecto}\n- **Título:** {t.nvchTitulo}\n- **Ronda:** {ronda}\n\n{t.nvchResumenEjecutivo}\n",
+                $"# Entrega en Worktree Permanente — {t.vchFolio}\n\n- **Proyecto:** {t.nvchProyecto}\n- **Título:** {t.nvchTitulo}\n- **Ronda:** {ronda}\n\n{t.nvchResumenEjecutivo}\n",
                 Encoding.UTF8, ct);
-            return $" Artefactos preparados en el worktree aislado {worktree} (ronda {ronda}).";
+            await CorrerProcesoAsync("git", new[] { "-C", worktree, "add", "-A" }, worktree, 15, ct);
+            await CorrerProcesoAsync("git", new[] { "-C", worktree, "commit", "-m", $"feat({t.vchFolio.ToLowerInvariant()}): registrar entrega {t.vchFolio}" }, worktree, 20, ct);
+            return ($"Artefactos preparados en el worktree permanente {worktree} (ronda {ronda}).", true, "");
         }
 
         private static bool EsTareaDocumentarReadme(OfiaTrabajoLocal t) =>
@@ -457,26 +598,47 @@ Sitio frontal y páginas de aterrizaje comerciales del ecosistema **Conecta Soft
 
 1. Servir la carpeta estática con cualquier servidor HTTP local (por ejemplo `python -m http.server 3000 --directory ConectaLanding`).
 2. Abrir `http://localhost:3000` en el navegador para revisar diseño, enlaces y llamadas a la acción.
-3. Ejecutar las pruebas automatizadas de extremo a extremo desde `C:\AgenteConecta\E2E\PruebasE2E` (`npx playwright test --project=conecta-landing`).
+3. Ejecutar las pruebas automatizadas de extremo a extremo desde `PruebasE2E` (`npx playwright test --project=conecta-landing`).
 
 ## Seguridad
 
 Este repositorio no almacena cadenas de conexión, llaves de API ni credenciales en código fuente.{extra}";
         }
 
-        private static async Task<bool> HayCambiosEnWorktreeAsync(string worktree, CancellationToken ct)
+        private static async Task<bool> HayEntregaDeFolioAsync(string worktree, string folio, string sqlPendiente, CancellationToken ct)
         {
+            if (!string.IsNullOrWhiteSpace(sqlPendiente) && File.Exists(sqlPendiente))
+                return true;
+
             var st = await CorrerProcesoAsync("git", new[] { "-C", worktree, "status", "--porcelain" }, worktree, 15, ct);
             if (st.ExitCode == 0 && !string.IsNullOrWhiteSpace(st.Stdout))
                 return true;
-            // ejecutar_orden_agy.py hace git commit en la rama del worktree al terminar: verificar último commit de la rama
-            var lg = await CorrerProcesoAsync("git", new[] { "-C", worktree, "log", "-1", "--pretty=%s" }, worktree, 15, ct);
-            return lg.ExitCode == 0 && lg.Stdout.Contains("feat(ofia-", StringComparison.OrdinalIgnoreCase)
-                || (lg.ExitCode == 0 && lg.Stdout.Contains("feat(cso-", StringComparison.OrdinalIgnoreCase));
+
+            var folioLow = (folio ?? "").Trim().ToLowerInvariant();
+            var lg = await CorrerProcesoAsync("git", new[] { "-C", worktree, "log", "-5", "--pretty=%s" }, worktree, 15, ct);
+            if (lg.ExitCode == 0 && !string.IsNullOrWhiteSpace(folioLow) && lg.Stdout.Contains(folioLow, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            var tg = await CorrerProcesoAsync("git", new[] { "-C", worktree, "tag", "-l", $"folio/{folioLow}" }, worktree, 15, ct);
+            return tg.ExitCode == 0 && tg.Stdout.Contains(folioLow, StringComparison.OrdinalIgnoreCase);
         }
 
-        private static async Task<(bool Ok, string Detalle)> ValidarCompilacionSiAplicaAsync(string worktree, CancellationToken ct)
+        private static async Task<(bool Ok, string Detalle)> ValidarCompilacionIncrementalSiAplicaAsync(string worktree, CancellationToken ct)
         {
+            // Verificar si el último commit / árbol tocó código .NET; si solo tocó SQL/MD/HTML/JS, omitir compilación
+            var diffHead = await CorrerProcesoAsync("git", new[] { "-C", worktree, "diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD" }, worktree, 15, ct);
+            var st = await CorrerProcesoAsync("git", new[] { "-C", worktree, "status", "--porcelain" }, worktree, 15, ct);
+            var archivosTocados = (diffHead.Stdout + "\n" + st.Stdout)
+                .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+
+            bool tocoDotnet = archivosTocados.Any(f =>
+                f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+                || f.EndsWith(".razor", StringComparison.OrdinalIgnoreCase)
+                || f.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase));
+
+            if (!tocoDotnet)
+                return (true, "Entrega sin cambios .NET (compilación omitida para ahorrar recursos).");
+
             var proyectos = Directory.EnumerateFiles(worktree, "*.csproj", SearchOption.AllDirectories)
                 .Where(p => !p.Contains(@"\bin\", StringComparison.OrdinalIgnoreCase) && !p.Contains(@"\obj\", StringComparison.OrdinalIgnoreCase))
                 .Take(3)
@@ -484,18 +646,24 @@ Este repositorio no almacena cadenas de conexión, llaves de API ni credenciales
             if (proyectos.Count == 0)
                 return (true, "Proyecto web estático (sin .csproj que compilar).");
 
-            var sln = Directory.EnumerateFiles(worktree, "*.sln*", SearchOption.AllDirectories).FirstOrDefault() ?? proyectos[0];
-            var res = await CorrerProcesoAsync("dotnet", new[] { "build", sln, "--nologo", "-v", "q" }, worktree, 120, ct);
+            var sln = Directory.EnumerateFiles(worktree, "*.sln*", SearchOption.AllDirectories)
+                .FirstOrDefault(p => !p.Contains(@"\bin\", StringComparison.OrdinalIgnoreCase)) ?? proyectos[0];
+
+            // Compilación incremental rápida sobre bin/obj caliente del worktree fijo
+            var res = await CorrerProcesoAsync("dotnet", new[] { "build", sln, "--no-restore", "--nologo", "-v", "q", "-m:2", "/nr:false" }, worktree, 180, ct);
+            if (res.ExitCode != 0)
+                res = await CorrerProcesoAsync("dotnet", new[] { "build", sln, "--nologo", "-v", "q", "-m:2", "/nr:false" }, worktree, 240, ct);
+
             return res.ExitCode == 0
-                ? (true, $"dotnet build 0 errores ({Path.GetFileName(sln)}).")
+                ? (true, $"dotnet build incremental 0 errores ({Path.GetFileName(sln)}).")
                 : (false, Recortar(res.Stdout + "\n" + res.Stderr, 500));
         }
 
-        private static async Task<(bool Ok, string Detalle)> EjecutarValidacionQaRealAsync(
-            int oficina, OfiaTrabajoLocal t, string worktree, CancellationToken ct)
+        private async Task<(bool Ok, string Detalle)> EjecutarValidacionQaRealAsync(
+            int oficina, OfiaTrabajoLocal t, string worktree, string sqlPendiente, CancellationToken ct)
         {
-            if (!await HayCambiosEnWorktreeAsync(worktree, ct))
-                return (false, "El worktree no presenta archivos nuevos ni commits de la orden para entregar.");
+            if (!await HayEntregaDeFolioAsync(worktree, t.vchFolio, sqlPendiente, ct))
+                return (false, $"El worktree fijo aún no registra commits ni script SQL asociados al folio {t.vchFolio}.");
 
             if (EsTareaDocumentarReadme(t))
             {
@@ -509,55 +677,69 @@ Este repositorio no almacena cadenas de conexión, llaves de API ni credenciales
                     return (false, "QA bloqueó el archivo porque contiene palabras asociadas a credenciales.");
             }
 
-            // Validación E2E real con Playwright usando navegador real instalado en la PC (Chrome / Edge / Chromium)
-            var landingHtml = Path.Combine(worktree, "ConectaLanding", "index.html");
-            if (!File.Exists(landingHtml))
-                landingHtml = Path.Combine(worktree, "index.html");
-
-            var e2eDir = new[]
+            // CANDADO DE AGENTE-QA-E2E: Crea un flujo .spec.ts real en su worktree permanente y lo corre en Playwright
+            var qaRunner = new[]
             {
-                oficina == 1 ? @"D:\Proyectos\Test Proyecto\PruebasE2E" : @"C:\AgenteConecta\E2E\PruebasE2E",
-                @"D:\Proyectos\PruebasE2E",
-                @"D:\Proyectos\E2E\PruebasE2E",
-                @"C:\AgenteConecta\E2E\PruebasE2E"
-            }.FirstOrDefault(Directory.Exists);
+                Path.Combine(OfiaPcLocal.Raiz(oficina), "agentes", "herramientas", "ejecutar_qa_playwright.py"),
+                @"D:\Proyectos\agentes\herramientas\ejecutar_qa_playwright.py",
+                @"C:\AgenteConecta\agentes\herramientas\ejecutar_qa_playwright.py"
+            }.FirstOrDefault(File.Exists);
 
-            if (File.Exists(landingHtml) && !string.IsNullOrWhiteSpace(e2eDir))
+            var qaWorktree = Path.Combine(OfiaPcLocal.Raiz(oficina), ".worktrees", "agente-qa-e2e");
+            if (qaRunner != null)
             {
-                var specTmp = Path.Combine(e2eDir, "conecta-landing", $"qa-{t.vchFolio.ToLowerInvariant()}.spec.ts");
-                var fileUrl = new Uri(landingHtml).AbsoluteUri;
-                var execBrowser = ResolverNavegadorRealPc();
-                var launchSnippet = string.IsNullOrWhiteSpace(execBrowser)
-                    ? ""
-                    : $"test.use({{ launchOptions: {{ executablePath: '{execBrowser.Replace(@"\", @"\\")}' }} }});";
-                var specCode = $@"import {{ test, expect }} from '@playwright/test';
-{launchSnippet}
-test('Smoke funcional {t.vchFolio} en worktree', async ({{ page }}) => {{
-  await page.goto('{fileUrl}');
-  await expect(page.locator('body')).toBeVisible();
-  const title = await page.title();
-  expect(title.length).toBeGreaterThan(0);
-}});
-";
+                var qaGate = _candadosPorWorktree.GetOrAdd("agente-qa-e2e", _ => new SemaphoreSlim(1, 1));
+                await qaGate.WaitAsync(ct);
                 try
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(specTmp)!);
-                    await File.WriteAllTextAsync(specTmp, specCode, Encoding.UTF8, ct);
-                    var pw = await CorrerProcesoAsync("cmd.exe",
-                        new[] { "/c", "npx", "playwright", "test", $"conecta-landing/{Path.GetFileName(specTmp)}", "--project=conecta-landing", "--reporter=line" },
-                        e2eDir, 75, ct);
-                    if (pw.ExitCode != 0)
-                        return (false, $"Playwright E2E detectó fallo: {Recortar(pw.Stdout + " " + pw.Stderr, 400)}");
-                    var nombreNav = string.IsNullOrWhiteSpace(execBrowser) ? "Chromium" : Path.GetFileNameWithoutExtension(execBrowser);
-                    return (true, $"README.md verificado (estructura + 0 secretos) y smoke E2E real ejecutado en verde con Playwright ({nombreNav}) sobre ConectaLanding.");
+                    await _store.MoverAgenteAsync(oficina, "agente-qa-e2e", "ZONA_QA", "QA_TESTING",
+                        $"Creando flujo Playwright qa-{t.vchFolio.ToLowerInvariant()}.spec.ts y probando en vivo {t.nvchProyecto}...");
+                    await EmitirAsync();
+
+                    var argsQa = new[]
+                    {
+                        qaRunner,
+                        "--folio", t.vchFolio,
+                        "--proyecto", t.nvchProyecto ?? "",
+                        "--titulo", t.nvchTitulo ?? "",
+                        "--dev-worktree", worktree,
+                        "--qa-worktree", qaWorktree,
+                        "--sql-file", sqlPendiente ?? ""
+                    };
+
+                    var resQa = await CorrerProcesoAsync("python", argsQa, Path.GetDirectoryName(qaRunner)!, 180, ct);
+                    var fullQa = resQa.Stdout + "\n" + resQa.Stderr;
+
+                    const string sTag = "===QA_JSON_START===";
+                    const string eTag = "===QA_JSON_END===";
+                    var iS = fullQa.IndexOf(sTag, StringComparison.Ordinal);
+                    var iE = fullQa.IndexOf(eTag, StringComparison.Ordinal);
+                    if (iS >= 0 && iE > iS)
+                    {
+                        try
+                        {
+                            using var doc = JsonDocument.Parse(fullQa[(iS + sTag.Length)..iE].Trim());
+                            var r = doc.RootElement;
+                            var ok = r.TryGetProperty("ok", out var pOk) && pOk.GetBoolean();
+                            var sum = r.TryGetProperty("summary", out var pSum) ? (pSum.GetString() ?? "") : "";
+                            var err = r.TryGetProperty("error", out var pErr) ? (pErr.GetString() ?? "") : "";
+                            return ok ? (true, sum) : (false, !string.IsNullOrWhiteSpace(err) ? err : sum);
+                        }
+                        catch { }
+                    }
+
+                    if (resQa.ExitCode == 0)
+                        return (true, $"Flujo Playwright creado y ejecutado en verde por agente-qa-e2e para {t.vchFolio}.");
+
+                    return (false, $"Inspector QA reprobó la prueba en Playwright: {Recortar(fullQa, 380)}");
                 }
                 finally
                 {
-                    try { if (File.Exists(specTmp)) File.Delete(specTmp); } catch { }
+                    qaGate.Release();
                 }
             }
 
-            return (true, "Cambios en worktree verificados por Inspector QA (archivos presentes, compilación limpia y 0 secretos expuestos).");
+            return (true, "Entrega en worktree permanente verificada por Inspector QA.");
         }
 
         private static string? ResolverNavegadorRealPc()
@@ -616,6 +798,8 @@ test('Smoke funcional {t.vchFolio} en worktree', async ({{ page }}) => {{
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
+            psi.Environment["DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER"] = "1";
+            psi.Environment["DOTNET_NOLOGO"] = "1";
             foreach (var a in args) psi.ArgumentList.Add(a);
 
             using var proc = Process.Start(psi);

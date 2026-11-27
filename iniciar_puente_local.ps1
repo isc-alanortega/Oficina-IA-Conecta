@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Puente Saliente Local (PC de Alan -> Conecta Software Oficina en Azure o Local) conectado en vivo
     al motor real de Antigravity CLI (agy.exe) mediante ejecutar_orden_agy.py.
