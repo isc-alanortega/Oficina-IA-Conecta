@@ -12,21 +12,94 @@ window.oficina2DEngine = (() => {
     const WORLD_H = 640;
 
     const ZONES = [
-        { id: "OFICINA_PATRON", x: 380, y: 18, w: 340, h: 120, title: "👑 OFICINA DEL PATRÓN (ALAN)", bg: "#1E1B4B", border: "#F59E0B", glow: "rgba(245,158,11,0.22)" },
-        { id: "CUB_GEO", x: 40, y: 155, w: 265, h: 130, title: "🛰️ GeoConecta [GCIA]", bg: "#0F2922", border: "#10B981" },
-        { id: "CUB_NEG", x: 40, y: 305, w: 265, h: 130, title: "🏪 ConectaNegocios [CNIA]", bg: "#0F213A", border: "#3B82F6" },
-        { id: "CUB_LAN", x: 40, y: 455, w: 265, h: 130, title: "🚀 ConectaLanding [CRO/SEO]", bg: "#2D1228", border: "#EC4899" },
-        { id: "CUB_EST", x: 410, y: 155, w: 280, h: 115, title: "🧠 Estratega IA (Arquitectura)", bg: "#291D09", border: "#F59E0B" },
-        { id: "SALA_JUNTAS", x: 390, y: 290, w: 320, h: 155, title: "🤝 SALA DE JUNTAS (WAR ROOM)", bg: "#172033", border: "#38BDF8" },
-        { id: "CAFETERIA", x: 330, y: 470, w: 155, h: 135, title: "☕ CAFETERÍA", bg: "#1F242D", border: "#94A3B8" },
-        { id: "SERVIDORES_SQL", x: 500, y: 470, w: 255, h: 135, title: "🗄️ SERVIDORES SQL (READ-ONLY)", bg: "#091E26", border: "#06B6D4" },
-        { id: "CUB_SAN", x: 795, y: 155, w: 265, h: 130, title: "🏛️ SANTIAGOIA [SCIA]", bg: "#1E1538", border: "#8B5CF6" },
-        { id: "CUB_QA", x: 795, y: 305, w: 265, h: 130, title: "🧪 QA E2E (Playwright)", bg: "#2C1219", border: "#EF4444" },
-        { id: "WORKTREE_LAB", x: 795, y: 455, w: 265, h: 150, title: "⚙️ WORKTREE LAB (BUILD)", bg: "#132A1C", border: "#22C55E" }
+        { id: "ALA_MAG", x: 16, y: 206, w: 424, h: 418, title: "Ala Magdaleno", bg: "#172554", border: "#3B82F6", oficina: 2 },
+        { id: "ALA_ALAN", x: 660, y: 206, w: 424, h: 418, title: "Ala Alan", bg: "#2E1065", border: "#8B5CF6", oficina: 1 },
+        { id: "OFICINA_MAG", x: 16, y: 8, w: 424, h: 196, title: "Dirección · Magdaleno", bg: "#134E4A", border: "#14B8A6", oficina: 2 },
+        { id: "OFICINA_ALAN", x: 660, y: 8, w: 424, h: 196, title: "Dirección · Alan", bg: "#78350F", border: "#F59E0B", oficina: 1 },
+        { id: "SALA_JUNTAS", x: 452, y: 150, w: 196, h: 320, title: "Sala Común", bg: "#0F172A", border: "#38BDF8" },
+        { id: "SALA_VIDEOJUEGOS", x: 446, y: 482, w: 206, h: 142, title: "Sala Recreativa y SQL", bg: "#1E1B4B", border: "#D946EF" }
     ];
 
     let sprites = {};
-    let pendingFolders = 0;
+    let vista = 0;
+    let campus = true;
+    let foldersByOffice = { 1: 0, 2: 0 };
+    let totalByOffice = { 1: 0, 2: 0 };
+    const BOSSES = [
+        { oficina: 2, zone: "OFICINA_MAG", name: "Magdaleno", x: 228, y: 74, color: "#14B8A6" },
+        { oficina: 1, zone: "OFICINA_ALAN", name: "Alan", x: 872, y: 74, color: "#F59E0B" }
+    ];
+
+    function oficinaVisible(id) {
+        return campus || vista === 0 || vista === id;
+    }
+
+    const ESCRITORIOS = {
+        "2:agente-geoconecta":      { x: 100, y: 310 },
+        "2:agente-conectanegocios": { x: 230, y: 310 },
+        "2:agente-conectalanding":  { x: 360, y: 310 },
+        "2:agente-conectacontrol":  { x: 100, y: 460 },
+        "2:agente-santiagoia":      { x: 230, y: 460 },
+        "2:agente-estratega-ia":    { x: 360, y: 460 },
+        "2:agente-qa-e2e":          { x: 150, y: 590 },
+        "2:agente-plantilla":       { x: 310, y: 590 },
+        "1:agente-geoconecta":      { x: 760, y: 310 },
+        "1:agente-conectanegocios": { x: 900, y: 310 },
+        "1:agente-conectalanding":  { x: 1030, y: 310 },
+        "1:agente-santiagoia":      { x: 760, y: 470 },
+        "1:agente-qa-e2e":          { x: 900, y: 470 },
+        "1:agente-estratega-ia":    { x: 1030, y: 470 }
+    };
+    const SLOTS_PATRON = {
+        1: [{ x: 804, y: 146 }, { x: 850, y: 146 }, { x: 896, y: 146 }, { x: 942, y: 146 }, { x: 827, y: 170 }, { x: 919, y: 170 }],
+        2: [{ x: 160, y: 146 }, { x: 206, y: 146 }, { x: 252, y: 146 }, { x: 298, y: 146 }, { x: 183, y: 170 }, { x: 275, y: 170 }]
+    };
+    const SLOTS_ARCADE = [
+        { x: 460, y: 506 }, { x: 496, y: 506 }, { x: 532, y: 506 }, { x: 568, y: 506 },
+        { x: 458, y: 538 }, { x: 492, y: 538 }, { x: 526, y: 538 }, { x: 560, y: 538 }, { x: 588, y: 538 },
+        { x: 460, y: 572 }, { x: 496, y: 572 }, { x: 532, y: 572 }, { x: 568, y: 572 },
+        { x: 478, y: 604 }, { x: 522, y: 604 }, { x: 566, y: 604 }
+    ];
+
+    function destinoAgente(a, props, idx) {
+        const oficina = a.iIdOficina || 2;
+        const key = `${oficina}:${a.vchCodigoAgente}`;
+        const desk = ESCRITORIOS[key] || { x: a.iCubiculoX || a.iPosX || 180, y: a.iCubiculoY || a.iPosY || 310 };
+        const matchEst = (estados) => props.find(p => {
+            const autor = p.iIdAgenteAutor ?? p.IIdAgenteAutor;
+            const origen = p.iIdOficinaAutor ?? p.IIdOficinaAutor ?? oficina;
+            const est = p.vchEstatus || p.VchEstatus || "";
+            return autor === a.iIdAgente && origen === oficina && estados.includes(est);
+        });
+        const ofiEst = (estados) => props.some(p => {
+            const origen = p.iIdOficinaAutor ?? p.IIdOficinaAutor;
+            const est = p.vchEstatus || p.VchEstatus || "";
+            return origen === oficina && estados.includes(est);
+        });
+
+        if (matchEst(["PLANEANDO"]) || a.vchZonaActual === "SALA_JUNTAS" || (a.vchCodigoAgente === "agente-estratega-ia" && ofiEst(["PLANEANDO"]))) {
+            const ns = a.iIdAgente || 1;
+            return { x: 502 + (ns % 3) * 48, y: 268 + (ns % 2) * 84, anim: "MEETING" };
+        }
+        if (matchEst(["VALIDANDO_QA"]) || a.vchZonaActual === "ZONA_QA" || (a.vchCodigoAgente === "agente-qa-e2e" && ofiEst(["VALIDANDO_QA"]))) {
+            const qaDesk = ESCRITORIOS[`${oficina}:agente-qa-e2e`] || (oficina === 1 ? { x: 900, y: 470 } : { x: 150, y: 590 });
+            return a.vchCodigoAgente === "agente-qa-e2e"
+                ? { x: qaDesk.x, y: qaDesk.y, anim: "TYPING" }
+                : { x: qaDesk.x + (oficina === 2 ? 56 : -56), y: qaDesk.y - 8, anim: "QA_REVIEW" };
+        }
+        if (matchEst(["APROBADO_EN_COLA", "PROGRAMANDO_WORKTREE", "CORRIGIENDO_ERRORES"]) || (a.vchZonaActual === "CUBICULO" && a.vchEstadoAnimacion === "BUILDING")) {
+            return { x: desk.x, y: desk.y, anim: "TYPING" };
+        }
+        const firma = matchEst(["PENDIENTE_FIRMA_PATRON", "ENTREGANDO_REPORTE"]);
+        if (firma || a.vchZonaActual === "OFICINA_PATRON") {
+            const destOfi = firma ? ((firma.iIdOficinaDestino ?? firma.IIdOficinaDestino) || oficina) : oficina;
+            const slots = SLOTS_PATRON[destOfi] || SLOTS_PATRON[2];
+            const p = slots[(idx ?? (a.iIdAgente || 0)) % slots.length];
+            return { x: p.x, y: p.y, anim: "WAITING_APPROVAL" };
+        }
+        const s = SLOTS_ARCADE[(idx ?? Math.max(0, (a.iIdAgente || 1) - 1)) % SLOTS_ARCADE.length];
+        return { x: s.x, y: s.y, anim: "PLAYING_GAMES" };
+    }
 
     function init(canvasId, netRef, initialSnapshot) {
         canvas = document.getElementById(canvasId);
@@ -48,26 +121,44 @@ window.oficina2DEngine = (() => {
 
     function updateState(snapshot) {
         if (!snapshot) return;
-        pendingFolders = snapshot.iCarpetasPendientesPatron || 0;
+        const rawVista = snapshot.iIdOficinaVista ?? snapshot.IIdOficinaVista;
+        vista = typeof rawVista === "number" ? rawVista : 0;
+        campus = !!(snapshot.bCampus ?? snapshot.BCampus) || vista === 0;
+        const props = snapshot.propuestas || snapshot.Propuestas || [];
+        foldersByOffice = { 1: 0, 2: 0 };
+        totalByOffice = { 1: 0, 2: 0 };
+        props.forEach(p => {
+            const dest = p.iIdOficinaDestino ?? p.IIdOficinaDestino;
+            const est = p.vchEstatus || p.VchEstatus || "";
+            if (dest === 1 || dest === 2) {
+                totalByOffice[dest]++;
+                if (est === "PENDIENTE_FIRMA_PATRON" || est === "POSPUESTO" || est === "ERROR_COMPILACION") foldersByOffice[dest]++;
+            }
+        });
         const list = snapshot.agentes || snapshot.Agentes || [];
+        const seen = new Set();
 
-        list.forEach(a => {
-            const code = a.vchCodigoAgente;
-            const targetX = a.iPosX || 180;
-            const targetY = a.iPosY || 180;
+        list.forEach((a, idx) => {
+            const code = `${a.iIdOficina || 0}:${a.vchCodigoAgente}`;
+            seen.add(code);
+            const dest = destinoAgente(a, props, idx);
+            const targetX = dest.x;
+            const targetY = dest.y;
+            const homeX = a.iPosX || 180;
+            const homeY = a.iPosY || 180;
 
             if (!sprites[code]) {
                 sprites[code] = {
                     code,
-                    name: a.nvchNombreMostrar,
+                    name: a.nvchRolCorto || a.nvchNombreMostrar,
                     role: a.nvchRolCorto,
                     color: a.vchColorAvatar || "#3B82F6",
-                    x: targetX,
-                    y: targetY,
+                    x: homeX,
+                    y: homeY,
                     tx: targetX,
                     ty: targetY,
-                    anim: a.vchEstadoAnimacion || "TYPING",
-                    thought: a.nvchPensamientoActual || "",
+                    anim: dest.anim,
+                    thought: "",
                     active: a.bAutonomoActivo !== false
                 };
             } else {
@@ -75,11 +166,13 @@ window.oficina2DEngine = (() => {
                 sprites[code].color = a.vchColorAvatar || "#3B82F6";
                 sprites[code].tx = targetX;
                 sprites[code].ty = targetY;
-                sprites[code].anim = a.vchEstadoAnimacion || "TYPING";
-                sprites[code].thought = a.nvchPensamientoActual || "";
+                sprites[code].anim = dest.anim;
+                sprites[code].thought = "";
+                sprites[code].name = a.nvchRolCorto || a.nvchNombreMostrar;
                 sprites[code].active = a.bAutonomoActivo !== false;
             }
         });
+        Object.keys(sprites).forEach(k => { if (!seen.has(k)) delete sprites[k]; });
     }
 
     function handleCanvasClick(evt) {
@@ -95,16 +188,14 @@ window.oficina2DEngine = (() => {
             const s = sprites[key];
             const dist = Math.hypot(mx - s.x, my - s.y);
             if (dist <= 30) {
-                dotNetRef.invokeMethodAsync("OnAgenteClickedFromCanvas", s.code);
+                dotNetRef.invokeMethodAsync("OnAgenteClickedFromCanvas", key);
                 return;
             }
         }
 
-        // 2. Check click on Boss Office
-        const boss = ZONES[0];
-        if (mx >= boss.x && mx <= boss.x + boss.w && my >= boss.y && my <= boss.y + boss.h) {
-            dotNetRef.invokeMethodAsync("OnOficinaPatronClickedFromCanvas");
-        }
+        // Buscar primero las oficinas ejecutivas (OFICINA_MAG / OFICINA_ALAN) antes que las alas grandes
+        const boss = ZONES.find(z => z.id.startsWith("OFICINA_") && z.oficina && oficinaVisible(z.oficina) && mx >= z.x && mx <= z.x + z.w && my >= z.y && my <= z.y + z.h);
+        if (boss) dotNetRef.invokeMethodAsync("OnOficinaPatronClickedFromCanvas", boss.oficina);
     }
 
     function loop() {
@@ -155,8 +246,9 @@ window.oficina2DEngine = (() => {
         ctx.fillRect(720, 140, 68, 465);
 
         // Draw Rooms & Furniture
-        ZONES.forEach(z => drawZone(z));
+        ZONES.forEach(z => { if (!z.oficina || oficinaVisible(z.oficina)) drawZone(z); });
         drawFurniture();
+        BOSSES.filter(b => oficinaVisible(b.oficina)).forEach(drawBoss);
 
         // Draw Agents sorted by Y (depth illusion)
         const ordered = Object.values(sprites).sort((a, b) => a.y - b.y);
@@ -188,39 +280,30 @@ window.oficina2DEngine = (() => {
         ctx.restore();
     }
 
-    function drawFurniture() {
-        // Boss executive desk + golden folders
-        ctx.fillStyle = "#78350F";
-        roundRect(ctx, 470, 54, 160, 42, 8);
+    function drawBoss(b) {
+        const active = foldersByOffice[b.oficina] || 0;
+        const total = totalByOffice[b.oficina] || 0;
+        ctx.fillStyle = b.oficina === 2 ? "#115E59" : "#78350F";
+        roundRect(ctx, b.x - 82, b.y + 26, 164, 36, 9);
         ctx.fill();
-        ctx.strokeStyle = "#F59E0B";
+        ctx.strokeStyle = b.color;
         ctx.stroke();
+        ctx.fillStyle = active > 0 ? "#FBBF24" : "#E2E8F0";
+        ctx.font = "600 11px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
+        ctx.textAlign = "center";
+        const txt = active > 0 ? `${active} activa(s) · Ver (${total})` : (total > 0 ? `Bandeja (${total} casos)` : "Abrir bandeja");
+        ctx.fillText(txt, b.x, b.y + 48);
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#F8FAFC";
+        ctx.font = "600 11.5px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
+        ctx.fillText(b.name, b.x, b.y - 22);
+        ctx.textAlign = "left";
+    }
 
-        // Golden blinking folders on Boss desk
-        if (pendingFolders > 0) {
-            const pulse = 0.65 + 0.35 * Math.sin(tick * 0.12);
-            ctx.save();
-            ctx.globalAlpha = pulse;
-            ctx.fillStyle = "#FBBF24";
-            roundRect(ctx, 592, 60, 28, 22, 4);
-            ctx.fill();
-            ctx.restore();
-
-            ctx.fillStyle = "#EF4444";
-            ctx.beginPath();
-            ctx.arc(622, 60, 11, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = "#FFF";
-            ctx.font = "bold 11px sans-serif";
-            ctx.textAlign = "center";
-            ctx.fillText(String(pendingFolders), 622, 64);
-            ctx.textAlign = "left";
-        } else {
-            ctx.fillStyle = "#94A3B8";
-            ctx.font = "11px sans-serif";
-            ctx.fillText("Clic aquí para abrir Centro de Firmas", 462, 125);
-        }
-
+    function drawFurniture() {
         // Desks in the 6 cubicles
         const desks = [
             { x: 115, y: 192, c: "#10B981" },

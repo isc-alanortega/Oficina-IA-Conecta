@@ -53,25 +53,25 @@ namespace OficinaIA.API.Services
             };
 
             var html = $@"
-<div style='font-family:Segoe UI,Arial,sans-serif;max-width:640px;margin:0 auto;background:#0F172A;color:#F8FAFC;border-radius:16px;overflow:hidden;border:1px solid #334155;'>
-  <div style='background:linear-gradient(135deg,#1E293B,#0F172A);padding:22px 28px;border-bottom:2px solid {badgeColor};'>
-    <span style='background:{badgeColor};color:#fff;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:0.5px;'>{severidad} • {categoria}</span>
-    <h2 style='margin:12px 0 4px;font-size:20px;color:#FFFFFF;'>🏢 Reporte para {WebUtility.HtmlEncode(nombrePatron)}</h2>
-    <p style='margin:0;font-size:13px;color:#94A3B8;'>Folio <strong>{folio}</strong> • Agente: <strong>{WebUtility.HtmlEncode(nombreAgente)}</strong> (+ Estratega IA) • Proyecto: <strong>{WebUtility.HtmlEncode(proyecto)}</strong></p>
+<div style='font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Inter,Arial,sans-serif;max-width:640px;margin:0 auto;background:#0B1020;color:#F8FAFC;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,0.14);'>
+  <div style='background:linear-gradient(135deg,#151F38,#0B1020);padding:24px 28px;border-bottom:1px solid rgba(255,255,255,0.10);'>
+    <span style='background:{badgeColor};color:#fff;padding:4px 11px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:0.5px;'>{severidad} · {categoria}</span>
+    <h2 style='margin:12px 0 4px;font-size:20px;color:#FFFFFF;letter-spacing:-0.02em;'>Solicitud para {WebUtility.HtmlEncode(nombrePatron)}</h2>
+    <p style='margin:0;font-size:13px;color:#94A3B8;'>Folio <strong>{folio}</strong> · Agente: <strong>{WebUtility.HtmlEncode(nombreAgente)}</strong> (+ Estratega IA) · Proyecto: <strong>{WebUtility.HtmlEncode(proyecto)}</strong></p>
   </div>
-  <div style='padding:24px 28px;background:#1E293B;'>
+  <div style='padding:24px 28px;background:#111827;'>
     <h3 style='margin:0 0 10px;font-size:17px;color:#F8FAFC;'>{WebUtility.HtmlEncode(titulo)}</h3>
     <p style='margin:0 0 20px;font-size:14px;line-height:1.6;color:#CBD5E1;white-space:pre-line;'>{WebUtility.HtmlEncode(resumenEjecutivo)}</p>
     <div style='text-align:center;margin:26px 0 14px;'>
-      <a href='{linkAprobar}' style='display:inline-block;background:#10B981;color:#052E16;font-weight:800;text-decoration:none;padding:12px 20px;border-radius:10px;margin:4px;'>✅ Aprobar y Programar</a>
-      <a href='{linkRevisar}' style='display:inline-block;background:#3B82F6;color:#FFFFFF;font-weight:700;text-decoration:none;padding:12px 18px;border-radius:10px;margin:4px;'>📋 Ver Plan Completo en Oficina</a>
-      <a href='{linkRechazar}' style='display:inline-block;background:#EF4444;color:#FFFFFF;font-weight:700;text-decoration:none;padding:12px 18px;border-radius:10px;margin:4px;'>❌ Rechazar</a>
+      <a href='{linkAprobar}' style='display:inline-block;background:#0A84FF;color:#FFFFFF;font-weight:700;text-decoration:none;padding:11px 20px;border-radius:12px;margin:4px;'>Aprobar y Ejecutar</a>
+      <a href='{linkRevisar}' style='display:inline-block;background:#1E293B;color:#F8FAFC;border:1px solid rgba(255,255,255,0.16);font-weight:600;text-decoration:none;padding:11px 18px;border-radius:12px;margin:4px;'>Abrir en Bandeja</a>
+      <a href='{linkRechazar}' style='display:inline-block;background:rgba(255,69,58,0.18);color:#FCA5A5;border:1px solid rgba(255,69,58,0.4);font-weight:600;text-decoration:none;padding:11px 18px;border-radius:12px;margin:4px;'>Rechazar</a>
     </div>
-    <p style='margin:18px 0 0;font-size:11px;color:#64748B;text-align:center;'>Conecta Software Oficina • Ecosistema Engrama • Los cambios SQL siempre quedan pendientes para tu revisión personal.</p>
+    <p style='margin:18px 0 0;font-size:11px;color:#64748B;text-align:center;'>Conecta Software Oficina · Ecosistema Engrama · Los cambios SQL quedan pendientes para revisión personal.</p>
   </div>
 </div>";
 
-            var asunto = $"[Conecta Software Oficina • {severidad}] {proyecto}: {titulo} ({folio})";
+            var asunto = $"[Conecta Software Oficina · {severidad}] {proyecto}: {titulo} ({folio})";
             return await EnviarSmtpAsync(smtp, emailPatron, asunto, html);
         }
 
@@ -92,8 +92,8 @@ namespace OficinaIA.API.Services
             if (smtp == null || string.IsNullOrWhiteSpace(smtp.vchHost))
                 return (false, "Sin SMTP configurado.");
 
-            var color = compilacionExitosa ? "#10B981" : "#EF4444";
-            var estadoTxt = compilacionExitosa ? "✅ TRABAJO TERMINADO Y COMPILADO (0 ERRORES)" : "⚠️ REQUIERE REVISIÓN EN WORKTREE";
+            var color = compilacionExitosa ? "#30D158" : "#FF453A";
+            var estadoTxt = compilacionExitosa ? "ENTREGA COMPLETADA Y COMPILADA (0 ERRORES)" : "ATENCIÓN REQUERIDA EN WORKTREE";
 
             var html = $@"
 <div style='font-family:Segoe UI,Arial,sans-serif;max-width:620px;margin:0 auto;background:#0F172A;color:#F8FAFC;border-radius:14px;padding:24px;border:1px solid #334155;'>

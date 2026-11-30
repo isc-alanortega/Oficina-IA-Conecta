@@ -1,71 +1,98 @@
 @page "/aprobacion-patron/{Token}"
 @using OficinaIA.PWA.Modules.OficinaModulo.Utiles
 @using OficinaIA.Share.DtoModels.OficinaModulo
+@using System.Text.RegularExpressions
 @inject MainOficina Main
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 
 <MudContainer MaxWidth="MaxWidth.Medium" Class="mt-6 pb-8">
-    <MudPaper Elevation="6" Class="pa-5" Style="background:#0F172A; color:#F8FAFC; border:1px solid #334155; border-radius:16px;">
-        <MudText Typo="Typo.h5" Class="game-title-font" Style="font-weight:800;">👑 Despacho Móvil del Patrón — Conecta Software Oficina</MudText>
+    <div class="ios-glass pa-6">
+        <div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-4">
+            <div>
+                <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.065em; color:rgba(148,163,184,0.85);">
+                    Autorización Ejecutiva
+                </div>
+                <h1 class="ios-title" style="font-size:22px; font-weight:700; margin:2px 0 0; color:#f8fafc;">
+                    Revisión de Solicitud — Conecta Software Oficina
+                </h1>
+            </div>
+            <a href="/" class="ios-btn ios-btn-sm" style="text-decoration:none;">
+                Ir al Centro de Comando
+            </a>
+        </div>
 
         @if (_cargando)
         {
-            <MudProgressLinear Color="Color.Warning" Indeterminate="true" Class="my-4" />
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
         }
         else if (Main.PropuestaToken == null || Main.PropuestaToken.iIdPropuesta <= 0)
         {
-            <MudAlert Severity="Severity.Error" Class="mt-4">
-                No se encontró la propuesta solicitada o el enlace no es válido.
-            </MudAlert>
+            <div class="ios-card" style="border-color:rgba(255,69,58,0.4);">
+                <div style="font-size:14px; color:#fca5a5;">
+                    No se encontró la solicitud indicada o el enlace de autorización ha expirado.
+                </div>
+            </div>
         }
         else
         {
             var p = Main.PropuestaToken;
-            <div class="mt-3">
-                <MudChip T="string" Color="Color.Warning" Size="Size.Small">@p.vchSeveridad • @p.vchCategoria</MudChip>
-                <MudChip T="string" Color="Color.Info" Size="Size.Small">@p.nvchProyecto</MudChip>
-                <MudChip T="string" Variant="Variant.Outlined" Size="Size.Small" Style="color:#E2E8F0;">@p.vchFolio</MudChip>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <span class="ios-pill">
+                    <span class="status-dot" style="color:#ff9f0a;"></span>
+                    @p.vchSeveridad · @p.vchCategoria
+                </span>
+                <span class="ios-pill">@p.nvchProyecto</span>
+                <span class="ios-pill" style="font-family:var(--ios-mono); color:#93c5fd;">@p.vchFolio</span>
             </div>
 
-            <MudText Typo="Typo.h6" Class="mt-3" Style="font-weight:800;">@p.nvchTitulo</MudText>
-            <MudText Typo="Typo.body2" Class="mt-2" Style="color:#CBD5E1; white-space:pre-line;">@p.nvchResumenEjecutivo</MudText>
+            <h2 class="ios-title" style="font-size:20px; font-weight:700; color:#ffffff; margin:8px 0;">@Limpiar(p.nvchTitulo)</h2>
 
-            <MudPaper Class="pa-3 my-4" Style="background:#1E293B; max-height:300px; overflow-y:auto; border-radius:10px;">
-                <pre style="white-space:pre-wrap; font-size:12px; color:#E2E8F0; margin:0;">@p.nvchPlanMaestroMarkdown</pre>
-            </MudPaper>
+            <div class="ios-card my-3">
+                <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:rgba(148,163,184,0.85); margin-bottom:6px;">
+                    Resumen Ejecutivo
+                </div>
+                <p style="font-size:13.5px; line-height:1.6; color:rgba(241,245,249,0.90); white-space:pre-line; margin:0;">@Limpiar(p.nvchResumenEjecutivo)</p>
+            </div>
+
+            <div class="ios-card my-4">
+                <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:rgba(148,163,184,0.85); margin-bottom:8px;">
+                    Plan Maestro (.md)
+                </div>
+                <div style="max-height:360px; overflow-y:auto;">
+                    <pre class="ios-code-block">@Limpiar(p.nvchPlanMaestroMarkdown)</pre>
+                </div>
+            </div>
 
             @if (_procesado || p.bTokenYaUsado || p.bTokenExpirado)
             {
-                <MudAlert Severity="Severity.Success" Class="mt-3">
-                    Estatus actual de la orden: <strong>@p.vchEstatus</strong>. Puedes ver al agente en vivo en la Oficina Principal.
-                </MudAlert>
+                <div class="ios-card" style="border-color:rgba(48,209,88,0.4);">
+                    <span style="font-size:13.5px; color:#86efac;">
+                        Estado actual de la solicitud: <strong>@p.vchEstatus</strong>.
+                    </span>
+                </div>
             }
             else
             {
-                <MudTextField @bind-Value="_notaPatron" Label="Nota opcional de instrucción para el agente" Variant="Variant.Outlined" Class="mb-4" Style="background:#1E293B; border-radius:8px;" />
+                <input type="text"
+                       class="ios-search-input mb-4"
+                       placeholder="Instrucción adicional opcional para el agente..."
+                       @bind="_notaPatron" />
 
-                <MudStack Row="true" Spacing="2">
-                    <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Large"
-                               OnClick="@(() => ConfirmarAsync("APROBADO_EN_COLA"))">
-                        ✅ Confirmar Aprobación y Programar
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined" Color="Color.Warning"
-                               OnClick="@(() => ConfirmarAsync("POSPUESTO"))">
-                        ⏸️ Posponer
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined" Color="Color.Error"
-                               OnClick="@(() => ConfirmarAsync("RECHAZADO"))">
-                        ❌ Rechazar
-                    </MudButton>
-                </MudStack>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="ios-btn ios-btn-primary" @onclick="@(() => ConfirmarAsync("APROBADO_EN_COLA"))">
+                        Aprobar y Ejecutar
+                    </button>
+                    <button type="button" class="ios-btn ios-btn-warning" @onclick="@(() => ConfirmarAsync("POSPUESTO"))">
+                        Posponer
+                    </button>
+                    <button type="button" class="ios-btn ios-btn-danger" @onclick="@(() => ConfirmarAsync("RECHAZADO"))">
+                        Rechazar
+                    </button>
+                </div>
             }
-
-            <MudButton Variant="Variant.Text" Color="Color.Info" Href="/" Class="mt-4">
-                ← Ir a ver mi Oficina en Tiempo Real
-            </MudButton>
         }
-    </MudPaper>
+    </div>
 </MudContainer>
 
 @code {
@@ -92,6 +119,11 @@
             vchTokenPlano = Token
         });
         _procesado = true;
-        Snackbar.Add(res.vchMessage, Severity.Success);
+        Snackbar.Add(Limpiar(res.vchMessage), Severity.Success);
     }
+
+    private static string Limpiar(string? txt) =>
+        string.IsNullOrWhiteSpace(txt)
+            ? string.Empty
+            : Regex.Replace(txt, @"[\uD800-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF]|\uFE0F", "").Trim();
 }

@@ -70,11 +70,11 @@ namespace OficinaIA.API.Services
 
         private static readonly string[] FrasesSalaGamer =
         {
-            "¡Echando reta en las maquinitas Arcade! Motivación al 100% 🎮🔥",
-            "¡Combo perfecto en Street Fighter! Listo para programar x10 más rápido 🕹️⚡",
-            "Jugando Mario Kart en el sillón puff mientras todo compila limpio 🏎️💨",
-            "¡Le acabo de ganar en FIFA al de QA! Energía recargada al máximo ⚽🎮",
-            "Probando el Arcade retro de Conecta Software Oficina... ¡Qué nivel de empresa! 👾✨"
+            "En descanso activo dentro de la sala recreativa. Energía al 100%.",
+            "Pausa operativa completada. Listo para la siguiente asignación.",
+            "En espera de nuevas solicitudes dentro de la sala común.",
+            "Monitoreo en verde y compilación limpia. Disponible para tareas.",
+            "Disponible en sala recreativa tras concluir revisión."
         };
 
         public AutonomousPatrolHostedService(
@@ -370,7 +370,7 @@ namespace OficinaIA.API.Services
                     vchCodigoAgente = ag.vchCodigoAgente,
                     vchZonaActual = "CUBICULO",
                     vchEstadoAnimacion = "TYPING",
-                    nvchPensamientoActual = $"¡Recargado al 100% tras el Arcade! Revisando {ag.nvchProyectoObjetivo} ⚡💻"
+                    nvchPensamientoActual = $"Energía al 100%. Inspeccionando {ag.nvchProyectoObjetivo}."
                 }, 98);
             }
             else if (ag.iMotivacion <= 88 || Random.Shared.NextDouble() < 0.42)
@@ -922,7 +922,7 @@ namespace OficinaIA.API.Services
                         vchZonaActual = compilacionOk ? "SALA_VIDEOJUEGOS" : "CUBICULO",
                         vchEstadoAnimacion = compilacionOk ? "PLAYING_GAMES" : "TYPING",
                         nvchPensamientoActual = compilacionOk
-                            ? $"¡Terminé y compilé {tarea.vchFolio} en rama {rama}! Festejando en las maquinitas 🎮🏆"
+                            ? $"Entrega {tarea.vchFolio} compilada sin errores en rama {rama}. Disponible."
                             : $"Revisando detalles en worktree {tarea.vchFolio}...",
                         vchRamaGit = rama,
                         nvchRutaWorktree = worktreeRoot,

@@ -3,12 +3,14 @@
 
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Conecta Software Oficina — Videojuego 3D de Agentes IA</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Conecta Software Oficina — Centro Ejecutivo</title>
     <base href="/" />
-    <link rel="stylesheet" href="css/app.css" />
-    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="css/app.css?v=ios4" />
     <link href="manifest.json" rel="manifest" />
 
     <script type="importmap">
@@ -19,124 +21,6 @@
             }
         }
     </script>
-
-    <style>
-        body {
-            font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif;
-            background: linear-gradient(145deg, #1e1b4b 0%, #0f172a 55%, #172554 100%);
-            color: #f8fafc;
-        }
-
-        .game-title-font {
-            font-family: 'Fredoka', 'Plus Jakarta Sans', sans-serif;
-            letter-spacing: 0.3px;
-        }
-
-        .game-hud-card {
-            background: linear-gradient(135deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.95));
-            border: 2px solid rgba(99, 102, 241, 0.45);
-            border-radius: 18px;
-            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-        }
-
-        .game-stat-pill {
-            border-radius: 14px;
-            padding: 10px 14px;
-            color: #fff;
-            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
-            transition: transform 0.15s ease;
-        }
-
-        .game-stat-pill:hover {
-            transform: translateY(-2px);
-        }
-
-        .game-dock-btn {
-            font-family: 'Fredoka', sans-serif !important;
-            border-radius: 12px !important;
-            text-transform: none !important;
-            font-weight: 600 !important;
-            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.28) !important;
-        }
-
-        .ofia-room-tag {
-            background: linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(30, 27, 75, 0.9));
-            color: #ffffff;
-            font-family: 'Fredoka', sans-serif;
-            font-size: 11.5px;
-            font-weight: 600;
-            padding: 4px 11px;
-            border-radius: 999px;
-            border: 2px solid #38bdf8;
-            white-space: nowrap;
-            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
-        }
-
-        .ofia-agent-label {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 4px;
-            pointer-events: none;
-            transform: translateY(-6px);
-        }
-
-        .ofia-thought-bubble {
-            background: #ffffff;
-            color: #0f172a;
-            font-family: 'Plus Jakarta Sans', sans-serif;
-            font-size: 11px;
-            font-weight: 700;
-            padding: 5px 11px;
-            border-radius: 12px;
-            max-width: 235px;
-            text-align: center;
-            box-shadow: 0 5px 14px rgba(15, 23, 42, 0.25);
-            border: 2px solid #e2e8f0;
-        }
-
-        .ofia-name-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            background: rgba(15, 23, 42, 0.92);
-            color: #ffffff;
-            font-family: 'Fredoka', sans-serif;
-            font-size: 11.5px;
-            font-weight: 600;
-            padding: 3px 10px;
-            border-radius: 999px;
-            border: 2px solid #3b82f6;
-            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
-            white-space: nowrap;
-        }
-
-        .ofia-boss-badge {
-            background: linear-gradient(135deg, #78350f, #451a03) !important;
-            border-color: #fbbf24 !important;
-            color: #fef08a !important;
-            font-size: 12.5px !important;
-        }
-
-        .ofia-dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            display: inline-block;
-        }
-
-        .dpad-overlay {
-            position: absolute;
-            bottom: 14px;
-            right: 14px;
-            z-index: 15;
-            background: rgba(15, 23, 42, 0.82);
-            border: 2px solid rgba(148, 163, 184, 0.35);
-            border-radius: 16px;
-            padding: 6px;
-            backdrop-filter: blur(6px);
-        }
-    </style>
 </head>
 
 <body>
@@ -149,19 +33,28 @@
     </div>
 
     <div id="blazor-error-ui">
-        Ocurrió un error inesperado.
+        Ocurrió un error inesperado en la aplicación.
         <a href="." class="reload">Recargar</a>
-        <span class="dismiss">🗙</span>
+        <span class="dismiss">Cerrar</span>
     </div>
     <script src="_framework/blazor.webassembly.js"></script>
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
-    <script src="js/cursor/oficina2d.js?v=alas7"></script>
-    <script type="module" src="js/cursor/oficina3d.js?v=alas7"></script>
+    <script src="js/cursor/oficina2d.js?v=ios4"></script>
+    <script type="module" src="js/cursor/oficina3d.js?v=ios4"></script>
     <script>
         window.engramaScrollIntoView = (element) => {
             if (element && element.scrollIntoView) {
                 element.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
+        };
+        window.ofiaCopyText = async (text) => {
+            try {
+                if (navigator.clipboard && text) {
+                    await navigator.clipboard.writeText(text);
+                    return true;
+                }
+            } catch { }
+            return false;
         };
     </script>
 </body>

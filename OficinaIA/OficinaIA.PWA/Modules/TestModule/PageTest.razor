@@ -4,13 +4,14 @@
 @inherits EngramaPage
 @page "/PageTestModule"
 
-<MudCard>
-    <MudCardHeader>
-        <CardHeaderContent>
-            <MudText Typo="Typo.h6">Test Table Page</MudText>
-        </CardHeaderContent>
-    </MudCardHeader>
-    <MudCardContent>
-        <GridTestTable Data="@Data" />
-    </MudCardContent>
-</MudCard>
+<div class="ios-glass pa-5">
+    <div class="mb-3">
+        <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:rgba(148,163,184,0.85);">
+            Módulo de Referencia Engrama
+        </div>
+        <h2 class="ios-title" style="font-size:19px; font-weight:700; color:#ffffff; margin:2px 0 0;">
+            Catálogo de Prueba (Test Table)
+        </h2>
+    </div>
+    <GridTestTable Data="@Data" />
+</div>

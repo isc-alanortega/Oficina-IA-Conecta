@@ -288,7 +288,7 @@ namespace OficinaIA.API.Services
                     rama, worktree, sqlPendiente, true, resumenFinal,
                     $"Tarea {trabajo.vchFolio} COMPLETADA en su worktree permanente {wtFolder} ({rama}).", finalizar: true);
                 await _store.MoverAgenteAsync(oficina, trabajo.vchCodigoAgente, "SALA_VIDEOJUEGOS", "PLAYING_GAMES",
-                    $"Misión {trabajo.vchFolio} completada en mi worktree fijo. ¡A festejar en Sala Gamer! 🎮");
+                    $"Solicitud {trabajo.vchFolio} completada en worktree fijo. Disponible en Sala de Descanso.");
                 await EmitirAsync();
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -427,11 +427,6 @@ namespace OficinaIA.API.Services
             Directory.CreateDirectory(Path.GetDirectoryName(worktree)!);
             if (Directory.Exists(worktree) && (Directory.Exists(Path.Combine(worktree, ".git")) || File.Exists(Path.Combine(worktree, ".git"))))
             {
-                var st = await CorrerProcesoAsync("git", new[] { "-C", worktree, "status", "--porcelain" }, worktree, 15, ct);
-                if (st.ExitCode == 0 && !string.IsNullOrWhiteSpace(st.Stdout))
-                {
-                    await CorrerProcesoAsync("git", new[] { "-C", worktree, "stash", "push", "-u", "-m", $"auto-pre-{folio}" }, worktree, 25, ct);
-                }
                 return (true, $"Worktree permanente reutilizado: {worktree} ({rama}).");
             }
 

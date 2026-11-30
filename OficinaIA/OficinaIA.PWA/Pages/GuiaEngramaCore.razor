@@ -2,33 +2,45 @@
 @using MudBlazor
 @inject IJSRuntime JS
 
-<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4 mb-8">
-    <MudText Typo="Typo.h3" Class="mb-2">Guía EngramaCoreStandar</MudText>
-    <MudText Typo="Typo.subtitle1" Class="mb-4" Style="opacity:0.85;">
-        Cómo usar el proyecto local <code>EngramaCoreStandar</code> (v1.1.2) desde API y PWA — con ejemplos del Template.
-    </MudText>
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4 pb-8">
+    <div class="ios-glass pa-6 mb-4">
+        <div class="d-flex flex-wrap align-center justify-space-between" style="gap:12px;">
+            <div>
+                <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.065em; color:rgba(148,163,184,0.85);">
+                    Documentación de Arquitectura
+                </div>
+                <h1 class="ios-title" style="font-size:24px; font-weight:700; color:#ffffff; margin:4px 0;">
+                    Guía EngramaCoreStandar
+                </h1>
+                <div style="font-size:13.5px; color:rgba(226,232,240,0.78);">
+                    Referencia rápida del paquete local <code>EngramaCoreStandar</code> (v1.1.2) desde API y PWA.
+                </div>
+            </div>
+            <a href="/" class="ios-btn ios-btn-primary ios-btn-sm" style="text-decoration:none;">
+                Volver a la Oficina
+            </a>
+        </div>
 
-    <MudAlert Severity="Severity.Info" Variant="Variant.Filled" Class="mb-4" Dense="true">
-        Este template referencia el código fuente en
-        <strong>EngramaCoreStandar/EngramaCoreStandar</strong>, no el NuGet de nuget.org.
-        Cualquier cambio en Dapper o Servicios se prueba al recompilar la solución.
-    </MudAlert>
+        <div class="ios-card mt-4" style="border-color:rgba(50,173,230,0.35);">
+            <div style="font-size:12.5px; color:#bae6fd; line-height:1.5;">
+                Este entorno compila directamente contra <strong>EngramaCoreStandar/EngramaCoreStandar</strong> para validar cambios en Dapper y Servicios en tiempo real.
+            </div>
+        </div>
+    </div>
 
-    <MudPaper Class="pa-4 mb-4 glass-card" Elevation="0">
-        <MudText Typo="Typo.h6" Class="mb-2">Índice</MudText>
-        <MudStack Spacing="0">
+    <div class="ios-glass pa-4 mb-4">
+        <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:rgba(148,163,184,0.85); margin-bottom:8px;">
+            Secciones de Consulta
+        </div>
+        <div class="d-flex flex-wrap" style="gap:8px;">
             @foreach (var item in _index)
             {
-                <MudButton Variant="Variant.Text"
-                           Color="Color.Primary"
-                           Class="justify-start text-left text-transform-none"
-                           Style="justify-content: flex-start;"
-                           OnClick="@(() => GoToSectionAsync(item.Key))">
+                <button type="button" class="ios-btn ios-btn-sm" @onclick="@(() => GoToSectionAsync(item.Key))">
                     @item.Label
-                </MudButton>
+                </button>
             }
-        </MudStack>
-    </MudPaper>
+        </div>
+    </div>
 
     <MudExpansionPanels MultiExpansion="true" Class="mb-4">
 
@@ -206,15 +218,16 @@
 
 <style>
     .code-block {
-        background: #0f172a;
+        background: rgba(5, 9, 18, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.10);
         color: #e2e8f0;
         padding: 1rem;
-        border-radius: 8px;
+        border-radius: 14px;
         overflow-x: auto;
         font-size: 0.8rem;
-        line-height: 1.45;
+        line-height: 1.52;
         white-space: pre-wrap;
-        font-family: ui-monospace, Consolas, monospace;
+        font-family: var(--ios-mono);
     }
 </style>
 

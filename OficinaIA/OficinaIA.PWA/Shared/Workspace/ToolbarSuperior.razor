@@ -3,25 +3,22 @@
 @implements IDisposable
 @inject WorkspaceService WorkspaceService
 
-<MudToolBar Class="bg-gray-100 border-b border-gray-200">
-    <MudSpacer />
-    @foreach (var menuItem in WorkspaceService.CurrentMenuItems)
-    {
-        <MudButton Variant="Variant.Filled" 
-                   Color="@menuItem.Color" 
-                   StartIcon="@menuItem.Icon" 
-                   OnClick="@menuItem.Action" 
-                   Class="mr-2">
-            @menuItem.Text
-        </MudButton>
-    }
-    <MudTooltip Text="Cerrar Pestaña">
-        <MudIconButton Icon="@Icons.Material.Filled.Close" 
-                       Color="Color.Default" 
-                       OnClick="@OnCloseTabClick" 
-                       Class="ml-2" />
-    </MudTooltip>
-</MudToolBar>
+<div class="ios-glass-subtle mx-4 mt-2 px-4 py-2 d-flex align-center justify-space-between" style="gap:8px;">
+    <span style="font-size:11.5px; font-weight:600; color:rgba(226,232,240,0.75);">
+        Espacio de Trabajo Activo
+    </span>
+    <div class="d-flex flex-wrap align-center" style="gap:8px;">
+        @foreach (var menuItem in WorkspaceService.CurrentMenuItems)
+        {
+            <button type="button" class="ios-btn ios-btn-sm" @onclick="@menuItem.Action">
+                @menuItem.Text
+            </button>
+        }
+        <button type="button" class="ios-btn ios-btn-danger ios-btn-sm" @onclick="OnCloseTabClick">
+            Cerrar Pestaña
+        </button>
+    </div>
+</div>
 
 @code {
     [Parameter] public EventCallback OnCloseTab { get; set; }

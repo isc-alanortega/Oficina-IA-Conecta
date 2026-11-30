@@ -182,7 +182,7 @@ ORDER BY p.iIdPropuesta", conn) { CommandTimeout = 20 })
             }
 
             await using (var cmd = new SqlCommand(@"
-SELECT TOP 24 e.iIdEvento, e.iIdOficina, e.iIdAgente, a.vchCodigoAgente, a.nvchNombreMostrar, a.vchColorAvatar,
+SELECT TOP 50 e.iIdEvento, e.iIdOficina, e.iIdAgente, a.vchCodigoAgente, a.nvchNombreMostrar, a.vchColorAvatar,
        ISNULL(e.iIdPropuesta, 0), e.vchTipoEvento, e.nvchMensajeCorto, e.dtFecha
 FROM OFIA.BitacoraEvento e
 INNER JOIN OFIA.AgenteEstado a ON a.iIdAgente = e.iIdAgente
@@ -383,7 +383,7 @@ WHERE vchTokenHash = @hash AND iIdPropuesta = @id AND bUsado = 0 AND dtExpiracio
 UPDATE OFIA.Propuesta
 SET vchEstatus = @dec, nvchNotaPatron = @nota, dtDecisionPatron = SYSUTCDATETIME()
 WHERE iIdPropuesta = @id
-  AND vchEstatus IN ('PENDIENTE_FIRMA_PATRON','POSPUESTO','APROBADO_EN_COLA')", conn, (SqlTransaction)tx))
+  AND vchEstatus IN ('PENDIENTE_FIRMA_PATRON','POSPUESTO','APROBADO_EN_COLA','ERROR_COMPILACION','RECHAZADO')", conn, (SqlTransaction)tx))
             {
                 prop.Parameters.AddWithValue("@dec", decision);
                 prop.Parameters.AddWithValue("@nota", nota ?? "");

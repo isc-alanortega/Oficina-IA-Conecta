@@ -81,7 +81,7 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
                             vchCodigoAgente = ag.vchCodigoAgente,
                             vchZonaActual = "SALA_VIDEOJUEGOS",
                             vchEstadoAnimacion = "PLAYING_GAMES",
-                            nvchPensamientoActual = "¡Hora libre en la Sala Gamer recargando energía al 100%! 🎮⚡"
+                            nvchPensamientoActual = "En descanso programado dentro de la sala recreativa."
                         }, 100);
                     }
                 }
@@ -104,7 +104,7 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
                 var anim = dto.bAutonomoActivo ? "TYPING" : "PLAYING_GAMES";
                 var texto = dto.bAutonomoActivo
                     ? $"Patrullaje autónomo activo (cada {dto.iMinutosIntervaloPatrulla} min)."
-                    : "Jugando maquinitas en la Sala Gamer para motivarse 🎮🔥 (+100% energía)";
+                    : "En pausa operativa dentro de la sala recreativa.";
 
                 await _repo.SaveAgenteEstadoAsync(new spSaveOfiaAgenteEstado.Request
                 {

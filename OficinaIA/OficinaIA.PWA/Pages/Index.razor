@@ -3,504 +3,594 @@
 @using OficinaIA.PWA.Modules.OficinaModulo.Utiles
 @using OficinaIA.Share.DtoModels.OficinaModulo
 @using OficinaIA.Share.Objects.OficinaModulo
+@using System.Text.RegularExpressions
 @inject MainOficina Main
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject ISnackbar Snackbar
 @implements IAsyncDisposable
 
-<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-2 pb-6">
-    @* BARRA SUPERIOR ESTILO VIDEOJUEGO TYCOON COLORIDA — PENSADA PARA 2 OFICINAS *@
-    <div class="game-hud-card pa-3 mb-3">
-        <div class="d-flex flex-wrap align-center justify-space-between gap-2">
-            <div>
-                <div class="d-flex flex-wrap align-center gap-2">
-                    <MudText Typo="Typo.h5" Class="game-title-font" Style="font-weight: 700; color: #FFFFFF;">
-                        🏢 Conecta Software Oficina
-                    </MudText>
-                    <MudChip T="string" Size="Size.Small" Style="background:#10B981; color:#052E16; font-weight:800;">
-                        @(_hubConectado ? "🟢 EN VIVO 60 FPS" : "🟡 CONECTANDO...")
-                    </MudChip>
-                    <MudChip T="string" Size="Size.Small" Style="background:#0891B2; color:#ECFEFF; font-weight:800;">
-                        🖥️ Magdaleno: @(OficinaViva(2) ? "Vivo (C:\\AgenteConecta)" : "En espera")
-                    </MudChip>
-                    <MudChip T="string" Size="Size.Small" Style="background:#B45309; color:#FEF3C7; font-weight:800;">
-                        🖥️ Alan: @(OficinaViva(1) ? "Vivo (D:\\Proyectos)" : "En pausa")
-                    </MudChip>
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-2 pb-8">
+
+    @* CABECERA EJECUTIVA — APPLE iOS 18 GLASSMORPHISM, CERO EMOJIS *@
+    <div class="ios-glass pa-4 mb-3">
+        <div class="d-flex flex-wrap align-center justify-space-between" style="gap:14px;">
+            <div class="d-flex flex-column" style="gap:5px;">
+                <div class="d-flex flex-wrap align-center" style="gap:8px;">
+                    <span class="ios-title" style="font-size:20px; font-weight:700; color:#ffffff;">
+                        Conecta Software Oficina
+                    </span>
+                    <span class="ios-pill">
+                        <span class="status-dot" style="color:@(_hubConectado ? "#30d158" : "#ff9f0a");"></span>
+                        @(_hubConectado ? "Tiempo real activo" : "Sincronizando")
+                    </span>
+                    <span class="ios-pill">
+                        <span class="status-dot" style="color:@(OficinaViva(1) ? "#30d158" : "#64748b");"></span>
+                        Alan · @(OficinaViva(1) ? "En línea" : "En espera")
+                    </span>
+                    <span class="ios-pill">
+                        <span class="status-dot" style="color:@(OficinaViva(2) ? "#32ade6" : "#64748b");"></span>
+                        Magdaleno · @(OficinaViva(2) ? "En línea" : "En espera")
+                    </span>
                 </div>
-                <MudText Typo="Typo.caption" Style="color: #CBD5E1;">
-                    <strong>Controles fáciles:</strong> Arrastra con <strong>Clic Izquierdo</strong> o usa <strong>WASD / Flechas</strong> para moverte • <strong>Clic Derecho</strong> para girar • <strong>Rueda</strong> para Zoom.
-                </MudText>
+                <div style="font-size:12px; color:rgba(226,232,240,0.68);">
+                    @if (_vistaPrincipal == "BANDEJA")
+                    {
+                        <span>Centro organizado de solicitudes, aprobaciones, ejecución en Worktree y dictámenes QA.</span>
+                    }
+                    else
+                    {
+                        <span>Navegación 3D: Arrastra con clic izquierdo o usa WASD para desplazarte · Clic derecho para rotar · Rueda para zoom.</span>
+                    }
+                </div>
             </div>
 
-            <div class="d-flex flex-wrap align-center gap-2">
-                <MudButton Class="game-dock-btn" Variant="Variant.Filled" Style="background: linear-gradient(135deg, #EC4899, #8B5CF6); color:#fff;"
-                           StartIcon="@Icons.Material.Filled.Campaign" OnClick="@(() => AbrirModalOrdenPatron("", _filtroOficina is 1 or 2 ? _filtroOficina : OficinaLocalDefault))">
-                    📢 Pedir Tarea a un Agente
-                </MudButton>
+            @* SELECTOR PRINCIPAL Y ACCESOS DIRECTOS A BANDEJAS *@
+            <div class="d-flex flex-wrap align-center" style="gap:8px;">
+                <div class="ios-segmented">
+                    <button type="button" class="ios-seg-btn @(_vistaPrincipal == "MAPA" ? "active" : "")"
+                            @onclick="@(() => CambiarVistaPrincipalAsync("MAPA"))">
+                        Oficina 3D
+                    </button>
+                    <button type="button" class="ios-seg-btn @(_vistaPrincipal == "BANDEJA" ? "active" : "")"
+                            @onclick="@(() => CambiarVistaPrincipalAsync("BANDEJA"))">
+                        Bandeja de Tareas
+                        <span class="ios-count-badge">@Main.Snapshot.Propuestas.Count</span>
+                    </button>
+                </div>
 
-                <MudButton Class="game-dock-btn" Variant="Variant.Filled" Style="background: linear-gradient(135deg, #0891B2, #0E7490); color:#ECFEFF;"
-                           StartIcon="@Icons.Material.Filled.FolderSpecial" OnClick="@(() => AbrirEscritorioPatron(2))">
-                    👑 Escritorio Magdaleno (@PorFirmarOficina(2))
-                </MudButton>
+                <button type="button" class="ios-btn ios-btn-primary"
+                        @onclick="@(() => AbrirModalOrdenPatron("", _filtroOficina is 1 or 2 ? _filtroOficina : OficinaLocalDefault))">
+                    Nueva Solicitud
+                </button>
 
-                <MudButton Class="game-dock-btn" Variant="Variant.Filled" Style="background: linear-gradient(135deg, #D97706, #B45309); color:#FFFBEB;"
-                           StartIcon="@Icons.Material.Filled.FolderShared" OnClick="@(() => AbrirEscritorioPatron(1))">
-                    👑 Escritorio Alan (@PorFirmarOficina(1))
-                </MudButton>
+                <button type="button" class="ios-btn"
+                        @onclick="@(() => AbrirEscritorioPatron(1))">
+                    <span class="status-dot" style="color:@(RequierenAtencionOficina(1) > 0 ? "#ff9f0a" : "#30d158");"></span>
+                    Bandeja Alan (@ResumenCortoBandeja(1))
+                </button>
 
-                <MudButton Class="game-dock-btn" Variant="Variant.Filled" Style="@(_caminandoConPatron ? "background:#22C55E; color:#052E16;" : "background:#3B82F6; color:#fff;")"
-                           StartIcon="@Icons.Material.Filled.DirectionsWalk" OnClick="AlternarCaminarConPatronAsync">
-                    @(_caminandoConPatron ? "👑 Caminando (Clic / WASD)" : "🕹️ Mover a mi Monito")
-                </MudButton>
+                <button type="button" class="ios-btn"
+                        @onclick="@(() => AbrirEscritorioPatron(2))">
+                    <span class="status-dot" style="color:@(ConErrorOficina(2) > 0 ? "#ff453a" : (PorFirmarOficina(2) > 0 ? "#ff9f0a" : "#32ade6"));"></span>
+                    Bandeja Magdaleno (@ResumenCortoBandeja(2))
+                </button>
 
-                <MudButton Class="game-dock-btn" Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Bolt"
-                           OnClick="ForzarRondaGlobalAsync">
-                    ⚡ Patrullar
-                </MudButton>
+                <button type="button" class="ios-btn @(_caminandoConPatron ? "ios-btn-success" : "")"
+                        @onclick="AlternarCaminarConPatronAsync">
+                    @(_caminandoConPatron ? "Recorrido Activo" : "Recorrer Piso")
+                </button>
 
-                <MudIconButton Icon="@Icons.Material.Filled.Settings" Style="background:#1E293B; color:#38BDF8;" OnClick="AbrirModalConfiguracion" />
+                <button type="button" class="ios-btn" @onclick="ForzarRondaGlobalAsync">
+                    Inspeccionar
+                </button>
+
+                <MudIconButton Icon="@Icons.Material.Rounded.Tune"
+                               Size="Size.Small"
+                               Style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.14); color:#f8fafc; border-radius:11px;"
+                               OnClick="AbrirModalConfiguracion" />
             </div>
         </div>
 
-        @* SELECTOR RÁPIDO DE VISTA: MI OFICINA (MAGDALENO) | OFICINA DE ALAN | TODO EL CAMPUS *@
-        <div class="d-flex flex-wrap align-center justify-space-between gap-2 mt-3 pt-2" style="border-top:1px solid rgba(148,163,184,0.22);">
-            <div class="d-flex flex-wrap align-center gap-2">
-                <span style="font-size:12px; font-weight:800; color:#94A3B8; letter-spacing:0.04em;">FILTRO DE OFICINA:</span>
-                    <MudButton Size="Size.Small" Class="game-dock-btn" Variant="@(_filtroOficina == 2 ? Variant.Filled : Variant.Outlined)"
-                           Style="@(_filtroOficina == 2 ? "background:#0891B2; color:#fff; border:2px solid #22D3EE;" : "color:#22D3EE; border-color:#22D3EE;")"
-                           OnClick="@(() => CambiarFiltroOficinaAsync(2))">
-                    🟦 @(OficinaLocalDefault == 2 ? "Mi Oficina · Magdaleno" : "Oficina de Magdaleno") (@Main.Snapshot.Agentes.Count(a => a.iIdOficina == 2) agentes · @OrdenesActivasOficina(2) activas)
-                </MudButton>
-                <MudButton Size="Size.Small" Class="game-dock-btn" Variant="@(_filtroOficina == 1 ? Variant.Filled : Variant.Outlined)"
-                           Style="@(_filtroOficina == 1 ? "background:#D97706; color:#fff; border:2px solid #FBBF24;" : "color:#FBBF24; border-color:#FBBF24;")"
-                           OnClick="@(() => CambiarFiltroOficinaAsync(1))">
-                    🟧 @(OficinaLocalDefault == 1 ? "Mi Oficina · Alan" : "Oficina de Alan") (@Main.Snapshot.Agentes.Count(a => a.iIdOficina == 1) agentes · @OrdenesActivasOficina(1) activas)
-                </MudButton>
-                <MudButton Size="Size.Small" Class="game-dock-btn" Variant="@(_filtroOficina == 0 ? Variant.Filled : Variant.Outlined)"
-                           Style="@(_filtroOficina == 0 ? "background:#4F46E5; color:#fff; border:2px solid #A5B4FC;" : "color:#C7D2FE; border-color:#818CF8;")"
-                           OnClick="@(() => CambiarFiltroOficinaAsync(0))">
-                    🌍 Todo el Campus (@Main.Snapshot.Agentes.Count agentes)
-                </MudButton>
+        @* SEGMENTACIÓN POR ALCANCE DE OFICINA *@
+        <div class="d-flex flex-wrap align-center justify-space-between mt-3 pt-3" style="gap:10px; border-top:1px solid rgba(255,255,255,0.08);">
+            <div class="d-flex flex-wrap align-center" style="gap:10px;">
+                <span style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.065em; color:rgba(148,163,184,0.85);">
+                    Alcance
+                </span>
+                <div class="ios-segmented">
+                    <button type="button" class="ios-seg-btn @(_filtroOficina == 0 ? "active" : "")"
+                            @onclick="@(() => CambiarFiltroOficinaAsync(0))">
+                        Todo el Campus (@Main.Snapshot.Agentes.Count agentes)
+                    </button>
+                    <button type="button" class="ios-seg-btn @(_filtroOficina == 1 ? "active" : "")"
+                            @onclick="@(() => CambiarFiltroOficinaAsync(1))">
+                        Oficina Alan (@PropuestasDeOficina(1).Count tareas)
+                    </button>
+                    <button type="button" class="ios-seg-btn @(_filtroOficina == 2 ? "active" : "")"
+                            @onclick="@(() => CambiarFiltroOficinaAsync(2))">
+                        Oficina Magdaleno (@PropuestasDeOficina(2).Count tareas)
+                    </button>
+                </div>
             </div>
-            <div style="font-size:12px; color:#E2E8F0;">
-                Mostrando: <strong>@TituloFiltroActual</strong>
+            <div style="font-size:12px; color:rgba(226,232,240,0.75);">
+                Enfoque activo: <strong style="color:#ffffff;">@TituloFiltroActual</strong>
             </div>
         </div>
 
-        @* KPIs SEPARADOS Y CLAROS POR ESTADO REAL *@
+        @* WIDGETS KPI ESTILO iOS 18 — ACCESO DIRECTO A CADA BUZÓN *@
         <MudGrid Class="mt-2" Spacing="2">
             <MudItem xs="12" sm="6" md="3">
-                <div class="game-stat-pill" style="background: linear-gradient(135deg, #0284C7, #0369A1); cursor:pointer;" @onclick="@(() => EnfocarZona3DAsync("SALA_JUNTAS"))">
-                    <div style="font-size:11px; opacity:0.95; font-weight:800;">🤝 PLANEANDO CON ESTRATEGA</div>
-                    <div class="game-title-font" style="font-size:20px; font-weight:700;">@ContarPlaneando(_filtroOficina) en Sala de Juntas</div>
-                    <div style="font-size:11px; opacity:0.9;">Magdaleno: @ContarPlaneando(2) • Alan: @ContarPlaneando(1)</div>
+                <div class="ios-kpi-card" @onclick="@(() => AbrirBandejaEnCategoria("POR_APROBAR", _filtroOficina))">
+                    <div class="ios-kpi-label">
+                        <span class="d-flex align-center" style="gap:6px;">
+                            <span class="status-dot" style="color:#ff9f0a;"></span>
+                            Por Aprobar
+                        </span>
+                        <span style="color:rgba(148,163,184,0.75);">Ver buzón</span>
+                    </div>
+                    <div class="ios-kpi-value">@PorFirmarOficina(_filtroOficina)</div>
+                    <div class="ios-kpi-sub">Alan: @PorFirmarOficina(1) · Magdaleno: @PorFirmarOficina(2)</div>
                 </div>
             </MudItem>
             <MudItem xs="12" sm="6" md="3">
-                <div class="game-stat-pill" style="background: linear-gradient(135deg, #059669, #047857); cursor:pointer;" @onclick="@(() => AbrirEscritorioPatron(_filtroOficina))">
-                    <div style="font-size:11px; opacity:0.95; font-weight:800;">💻 TRABAJANDO / 🧪 EN QA</div>
-                    <div class="game-title-font" style="font-size:20px; font-weight:700;">@ContarProgramando(_filtroOficina) programando • @ContarEnQa(_filtroOficina) en QA</div>
-                    <div style="font-size:11px; opacity:0.9;">Magdaleno: @OrdenesEnEjecucion(2) activas (@CompletadasOficina(2) listas) • Alan: @OrdenesEnEjecucion(1) en cola</div>
+                <div class="ios-kpi-card" @onclick="@(() => AbrirBandejaEnCategoria("EJECUCION", _filtroOficina))">
+                    <div class="ios-kpi-label">
+                        <span class="d-flex align-center" style="gap:6px;">
+                            <span class="status-dot" style="color:#0a84ff;"></span>
+                            En Ejecución y Cola
+                        </span>
+                        <span style="color:rgba(148,163,184,0.75);">Ver buzón</span>
+                    </div>
+                    <div class="ios-kpi-value">@(OrdenesEnEjecucion(_filtroOficina) + OrdenesPlaneando(_filtroOficina))</div>
+                    <div class="ios-kpi-sub">@OrdenesPlaneando(_filtroOficina) en plan · @ContarProgramando(_filtroOficina) en código · @ContarEnQa(_filtroOficina) en QA</div>
                 </div>
             </MudItem>
             <MudItem xs="12" sm="6" md="3">
-                <div class="game-stat-pill" style="background: linear-gradient(135deg, #D97706, #B45309); cursor:pointer;" @onclick="@(() => AbrirEscritorioPatron(_filtroOficina))">
-                    <div style="font-size:11px; opacity:0.95; font-weight:800;">📂 CARPETAS POR FIRMAR</div>
-                    <div class="game-title-font" style="font-size:20px; font-weight:700;">Magdaleno: @PorFirmarOficina(2) • Alan: @PorFirmarOficina(1)</div>
-                    <div style="font-size:11px; opacity:0.9;">Clic para revisar Planes Maestros y autorizar</div>
+                <div class="ios-kpi-card" @onclick="@(() => AbrirBandejaEnCategoria("COMPLETADAS", _filtroOficina))">
+                    <div class="ios-kpi-label">
+                        <span class="d-flex align-center" style="gap:6px;">
+                            <span class="status-dot" style="color:#30d158;"></span>
+                            Completadas
+                        </span>
+                        <span style="color:rgba(148,163,184,0.75);">Ver buzón</span>
+                    </div>
+                    <div class="ios-kpi-value">@CompletadasOficina(_filtroOficina)</div>
+                    <div class="ios-kpi-sub">Alan: @CompletadasOficina(1) · Magdaleno: @CompletadasOficina(2)</div>
                 </div>
             </MudItem>
             <MudItem xs="12" sm="6" md="3">
-                <div class="game-stat-pill" style="background: linear-gradient(135deg, #A21CAF, #7E22CE); cursor:pointer;" @onclick="@(() => EnfocarZona3DAsync("SALA_VIDEOJUEGOS"))">
-                    <div style="font-size:11px; opacity:0.95; font-weight:800;">🎮 DESOCUPADOS (SALA GAMER)</div>
-                    <div class="game-title-font" style="font-size:20px; font-weight:700;">@ContarDesocupados(_filtroOficina) libres jugando</div>
-                    <div style="font-size:11px; opacity:0.9;">Magdaleno: @ContarDesocupados(2) libres • Alan: @ContarDesocupados(1) libres</div>
+                <div class="ios-kpi-card" @onclick="@(() => AbrirBandejaEnCategoria("ATENCION", _filtroOficina))">
+                    <div class="ios-kpi-label">
+                        <span class="d-flex align-center" style="gap:6px;">
+                            <span class="status-dot" style="color:@(ConErrorOficina(_filtroOficina) > 0 ? "#ff453a" : "#5e5ce6");"></span>
+                            Con Atención / Agentes
+                        </span>
+                        <span style="color:rgba(148,163,184,0.75);">Revisar</span>
+                    </div>
+                    <div class="ios-kpi-value">@ConErrorOficina(_filtroOficina) alertas</div>
+                    <div class="ios-kpi-sub">@ContarDesocupados(_filtroOficina) agentes disponibles hoy</div>
                 </div>
             </MudItem>
         </MudGrid>
     </div>
 
-    @* DOCK DE TELETRANSPORTE RÁPIDO A CADA SALA *@
-    <div class="game-hud-card pa-2 mb-3">
-        <div class="d-flex flex-wrap align-center justify-space-between gap-2">
-            <div class="d-flex flex-wrap align-center gap-1">
-                <MudButton Class="game-dock-btn" Size="Size.Small" Variant="Variant.Filled" Style="background:#3B82F6; color:#fff;" OnClick="@(() => EnfocarZona3DAsync("OVERVIEW"))">🌍 Todo el Campus</MudButton>
-                <MudButton Class="game-dock-btn" Size="Size.Small" Variant="Variant.Filled" Style="background:#0891B2; color:#ECFEFF;" OnClick="@(() => EnfocarZona3DAsync("OFICINA_MAG"))">👑 Oficina Magdaleno</MudButton>
-                <MudButton Class="game-dock-btn" Size="Size.Small" Variant="Variant.Filled" Style="background:#D97706; color:#FFFBEB;" OnClick="@(() => EnfocarZona3DAsync("OFICINA_ALAN"))">👑 Oficina Alan</MudButton>
-                <MudButton Class="game-dock-btn" Size="Size.Small" Variant="Variant.Filled" Style="background:#0EA5E9; color:#fff;" OnClick="@(() => EnfocarZona3DAsync("SALA_JUNTAS"))">🤝 Sala de Juntas</MudButton>
-                <MudButton Class="game-dock-btn" Size="Size.Small" Variant="Variant.Filled" Style="background:#EF4444; color:#fff;" OnClick="@(() => EnfocarZona3DAsync(_filtroOficina == 1 ? "ZONA_QA_ALAN" : "ZONA_QA"))">🧪 Zona QA</MudButton>
-                <MudButton Class="game-dock-btn" Size="Size.Small" Variant="Variant.Filled" Style="background:#D946EF; color:#fff;" OnClick="@(() => EnfocarZona3DAsync("SALA_VIDEOJUEGOS"))">🎮 Sala Gamer</MudButton>
-                <MudButton Class="game-dock-btn" Size="Size.Small" Variant="Variant.Filled" Style="background:#0284C7; color:#fff;" OnClick="@(() => EnfocarZona3DAsync("CUB_CON"))">🧭 Control</MudButton>
-                <MudButton Class="game-dock-btn" Size="Size.Small" Variant="Variant.Filled" Style="background:#2563EB; color:#fff;" OnClick="@(() => EnfocarZona3DAsync("CUB_NEG"))">🏪 Negocios</MudButton>
-                <MudButton Class="game-dock-btn" Size="Size.Small" Variant="Variant.Filled" Style="background:#EC4899; color:#fff;" OnClick="@(() => EnfocarZona3DAsync("CUB_LAN"))">🚀 Landing</MudButton>
-                <MudButton Class="game-dock-btn" Size="Size.Small" Variant="Variant.Filled" Style="background:#8B5CF6; color:#fff;" OnClick="@(() => EnfocarZona3DAsync("CUB_SAN"))">🏛️ SantiagoIA</MudButton>
-                <MudButton Class="game-dock-btn" Size="Size.Small" Variant="Variant.Filled" Style="background:#06B6D4; color:#083344;" OnClick="@(() => EnfocarZona3DAsync("SERVIDORES_SQL"))">🗄️ Racks SQL</MudButton>
-            </div>
+    @if (_vistaPrincipal == "BANDEJA")
+    {
+        @* CLIENTE DE TAREAS ESTILO APPLE MAIL A PANTALLA COMPLETA *@
+        @RenderBandejaEstiloCorreo(enModal: false)
+    }
+    else
+    {
+        @* BARRA DE NAVEGACIÓN DE ZONAS 3D — 100% TEXTO LIMPIO *@
+        <div class="ios-glass-subtle pa-2 mb-3">
+            <div class="d-flex flex-wrap align-center justify-space-between" style="gap:8px;">
+                <div class="d-flex flex-wrap align-center" style="gap:6px;">
+                    <button type="button" class="ios-btn ios-btn-sm" @onclick="@(() => EnfocarZona3DAsync("OVERVIEW"))">Vista General</button>
+                    <button type="button" class="ios-btn ios-btn-sm" @onclick="@(() => EnfocarZona3DAsync("OFICINA_ALAN"))">Dirección Alan</button>
+                    <button type="button" class="ios-btn ios-btn-sm" @onclick="@(() => EnfocarZona3DAsync("OFICINA_MAG"))">Dirección Magdaleno</button>
+                    <button type="button" class="ios-btn ios-btn-sm" @onclick="@(() => EnfocarZona3DAsync("SALA_JUNTAS"))">Sala Común</button>
+                    <button type="button" class="ios-btn ios-btn-sm" @onclick="@(() => EnfocarZona3DAsync(_filtroOficina == 1 ? "ZONA_QA_ALAN" : "ZONA_QA"))">Estación QA</button>
+                    <button type="button" class="ios-btn ios-btn-sm" @onclick="@(() => EnfocarZona3DAsync("SALA_VIDEOJUEGOS"))">Sala Recreativa</button>
+                    <button type="button" class="ios-btn ios-btn-sm" @onclick="@(() => EnfocarZona3DAsync("SERVIDORES_SQL"))">Servidores SQL</button>
+                </div>
 
-            <div class="d-flex align-center gap-1">
-                @if (_modo3D)
-                {
-                    <MudIconButton Icon="@Icons.Material.Filled.ZoomIn" Size="Size.Small" Style="background:#1E293B; color:#38BDF8;" OnClick="@(() => PasoZoom3DAsync(0.76))" />
-                    <MudIconButton Icon="@Icons.Material.Filled.ZoomOut" Size="Size.Small" Style="background:#1E293B; color:#38BDF8;" OnClick="@(() => PasoZoom3DAsync(1.28))" />
-                    <MudIconButton Icon="@(_luzDia ? Icons.Material.Filled.WbSunny : Icons.Material.Filled.NightsStay)" Size="Size.Small" Style="background:#1E293B; color:#FBBF24;" OnClick="AlternarIluminacion3DAsync" />
-                }
-                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info" OnClick="AlternarModo3D2DAsync">
-                    @(_modo3D ? "🗺️ 2D" : "🧊 3D")
-                </MudButton>
+                <div class="d-flex align-center" style="gap:6px;">
+                    @if (_modo3D)
+                    {
+                        <MudIconButton Icon="@Icons.Material.Rounded.Add" Size="Size.Small" Style="background:rgba(255,255,255,0.07); color:#f8fafc; border-radius:9px;" OnClick="@(() => PasoZoom3DAsync(0.76))" />
+                        <MudIconButton Icon="@Icons.Material.Rounded.Remove" Size="Size.Small" Style="background:rgba(255,255,255,0.07); color:#f8fafc; border-radius:9px;" OnClick="@(() => PasoZoom3DAsync(1.28))" />
+                        <button type="button" class="ios-btn ios-btn-sm" @onclick="AlternarIluminacion3DAsync">
+                            @(_luzDia ? "Modo Noche" : "Modo Día")
+                        </button>
+                    }
+                    <button type="button" class="ios-btn ios-btn-sm" @onclick="AlternarModo3D2DAsync">
+                        @(_modo3D ? "Plano 2D" : "Vista 3D")
+                    </button>
+                </div>
             </div>
         </div>
-    </div>
 
-    @* VIEWPORT PRINCIPAL DEL JUEGO 3D + ROSTER Y FEED EN VIVO *@
-    <MudGrid Spacing="3">
-        <MudItem xs="12" lg="9">
-            <div class="game-hud-card pa-2" style="position:relative; overflow:hidden;">
-                @if (_modo3D)
-                {
-                    <div id="oficina3d-viewport" style="position:relative; width:100%; height:640px; border-radius:14px; overflow:hidden; cursor:grab;"></div>
-
-                    <div class="dpad-overlay d-flex flex-column align-center">
-                        <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowUp" Size="Size.Small" Style="color:#F8FAFC; padding:4px;" OnClick="@(() => MoverCamaraPasoAsync(0, 1))" />
-                        <div class="d-flex align-center">
-                            <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowLeft" Size="Size.Small" Style="color:#F8FAFC; padding:4px;" OnClick="@(() => MoverCamaraPasoAsync(-1, 0))" />
-                            <MudIconButton Icon="@Icons.Material.Filled.CenterFocusStrong" Size="Size.Small" Style="color:#FBBF24; padding:4px;" OnClick="@(() => EnfocarZona3DAsync("OVERVIEW"))" />
-                            <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowRight" Size="Size.Small" Style="color:#F8FAFC; padding:4px;" OnClick="@(() => MoverCamaraPasoAsync(1, 0))" />
-                        </div>
-                        <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small" Style="color:#F8FAFC; padding:4px;" OnClick="@(() => MoverCamaraPasoAsync(0, -1))" />
-                    </div>
-                }
-                else
-                {
-                    <canvas id="oficinaCanvas" style="width:100%; height:auto; display:block; border-radius:14px; cursor:pointer;"></canvas>
-                }
-            </div>
-
-            @* TARJETAS INFERIORES SINCRONIZADAS 100% CON EL MAPA 3D *@
-            <div class="mt-3 d-flex flex-column" style="gap:12px;">
-                @foreach (var ala in AlasOrdenadas.Where(a => _filtroOficina == 0 || a.Id == _filtroOficina))
-                {
-                    var agentesAla = Main.Snapshot.Agentes.Where(a => a.iIdOficina == ala.Id).ToList();
-                    var ocupadosAla = agentesAla.Count(a => ResolverEstadoVisual(a).Ocupado);
-                    var libresAla = agentesAla.Count - ocupadosAla;
-                    <section style="border:2px solid @ala.Acento; border-radius:16px; background:@ala.Fondo; padding:10px 12px 12px;">
-                        <div class="d-flex flex-wrap align-center justify-space-between mb-2" style="gap:8px;">
-                            <div class="d-flex flex-wrap align-center" style="gap:8px;">
-                                <span style="width:12px; height:12px; border-radius:99px; background:@ala.Acento; display:inline-block;"></span>
-                                <span class="game-title-font" style="font-size:15px; font-weight:800; color:#FFF;">@ala.Titulo</span>
-                                <span style="font-size:11px; font-weight:800; letter-spacing:.04em; color:@ala.Acento; border:1px solid @ala.Acento; border-radius:999px; padding:2px 8px;">@ala.Etiqueta</span>
-                                <span style="font-size:11px; font-weight:700; background:rgba(16,185,129,0.2); color:#6EE7B7; border-radius:999px; padding:2px 8px;">⚡ @ocupadosAla ocupados</span>
-                                <span style="font-size:11px; font-weight:700; background:rgba(217,70,239,0.2); color:#F5D0FE; border-radius:999px; padding:2px 8px;">🎮 @libresAla libres</span>
-                            </div>
-                            <span style="font-size:12px; color:#E2E8F0;">@agentesAla.Count agentes · @ala.Raiz</span>
-                        </div>
-                        <MudGrid Spacing="2">
-                            @foreach (var ag in agentesAla)
-                            {
-                                var ev = ResolverEstadoVisual(ag);
-                                <MudItem xs="12" sm="6" md="4">
-                                    <div class="pa-2 rounded-lg d-flex align-center justify-space-between"
-                                         style="background:rgba(15,23,42,0.84); border:2px solid @(ev.Ocupado ? ev.ColorHex : ala.Acento); cursor:pointer;"
-                                         @onclick="@(() => SeguirMonito3DAsync(ag))">
-                                        <div style="min-width:0; flex:1;" class="mr-2">
-                                            <div class="d-flex align-center justify-space-between" style="gap:6px;">
-                                                <span class="d-flex align-center" style="min-width:0; gap:6px;">
-                                                    <span style="width:9px; height:9px; border-radius:99px; background:@ag.vchColorAvatar; flex:none;"></span>
-                                                    <span class="game-title-font" style="font-size:13.5px; font-weight:700; color:#FFF; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">@ag.nvchNombreMostrar</span>
-                                                </span>
-                                                <span style="font-size:10px; font-weight:800; background:@ev.FondoHex; color:@ev.TextoHex; border:1px solid @ev.ColorHex; border-radius:999px; padding:1px 7px; flex:none;">
-                                                    @ev.Badge
-                                                </span>
-                                            </div>
-                                            <MudProgressLinear Value="@ag.iMotivacion" Color="@(ev.Ocupado ? Color.Success : Color.Secondary)" Rounded="true" Size="Size.Small" Class="my-1" />
-                                            <div style="font-size:11px; color:#E2E8F0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                                                📍 @ev.Ubicacion • @ag.nvchProyectoObjetivo
-                                            </div>
-                                            @if (!string.IsNullOrWhiteSpace(ev.FolioDetalle))
-                                            {
-                                                <div style="font-size:10.5px; color:#93C5FD; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                                                    📋 @ev.FolioDetalle
-                                                </div>
-                                            }
-                                        </div>
-                                        <span @onclick:stopPropagation="true">
-                                            <MudButton Size="Size.Small" Variant="Variant.Filled" Style="@($"background:{ala.Boton}; color:#fff; font-weight:800;")"
-                                                       OnClick="@(() => AbrirModalOrdenPatron(ag.vchCodigoAgente, ag.iIdOficina))">
-                                                Ordenar
-                                            </MudButton>
-                                        </span>
-                                    </div>
-                                </MudItem>
-                            }
-                        </MudGrid>
-                    </section>
-                }
-            </div>
-        </MudItem>
-
-        <MudItem xs="12" lg="3">
-            <div class="game-hud-card pa-3" style="height:775px; overflow-y:auto;">
-                <MudText Typo="Typo.subtitle1" Class="game-title-font" Style="font-weight:700; margin-bottom:10px; color:#FDE68A;">
-                    📡 Feed en Vivo (@(_filtroOficina == 0 ? "Campus" : (_filtroOficina == 2 ? "Magdaleno" : "Alan")))
-                </MudText>
-                @{
-                    var eventosFiltrados = Main.Snapshot.EventosRecientes
-                        .Where(e => _filtroOficina == 0 || e.iIdOficina == _filtroOficina)
-                        .Take(24)
-                        .ToList();
-                }
-                @if (eventosFiltrados.Count == 0)
-                {
-                    <MudText Typo="Typo.body2" Style="color:#94A3B8;">Sin eventos recientes en este filtro.</MudText>
-                }
-                else
-                {
-                    @foreach (var ev in eventosFiltrados)
+        @* ESCENARIO 3D + TARJETAS DE AGENTES iOS GLASS + BITÁCORA EN VIVO *@
+        <MudGrid Spacing="3">
+            <MudItem xs="12" lg="9">
+                <div class="ios-glass pa-2" style="position:relative; overflow:hidden;">
+                    @if (_modo3D)
                     {
-                        <div class="pa-2 mb-2 rounded-lg" style="background:rgba(15,23,42,0.85); border-left:4px solid @ev.vchColorAvatar;">
-                            <div class="d-flex justify-space-between align-center">
-                                <span style="font-size:11.5px; font-weight:800; color:@ev.vchColorAvatar;">
-                                    [@(ev.iIdOficina == 1 ? "Alan" : "Mag")] @ev.nvchNombreAgente
-                                </span>
-                                <span style="font-size:10px; color:#64748B;">@ev.dtFecha.ToLocalTime().ToString("HH:mm:ss")</span>
+                        <div id="oficina3d-viewport" class="ios-viewport-frame"></div>
+
+                        <div class="dpad-overlay d-flex flex-column align-center">
+                            <MudIconButton Icon="@Icons.Material.Rounded.KeyboardArrowUp" Size="Size.Small" Style="color:#f8fafc; padding:4px;" OnClick="@(() => MoverCamaraPasoAsync(0, 1))" />
+                            <div class="d-flex align-center">
+                                <MudIconButton Icon="@Icons.Material.Rounded.KeyboardArrowLeft" Size="Size.Small" Style="color:#f8fafc; padding:4px;" OnClick="@(() => MoverCamaraPasoAsync(-1, 0))" />
+                                <MudIconButton Icon="@Icons.Material.Rounded.CenterFocusStrong" Size="Size.Small" Style="color:#0a84ff; padding:4px;" OnClick="@(() => EnfocarZona3DAsync("OVERVIEW"))" />
+                                <MudIconButton Icon="@Icons.Material.Rounded.KeyboardArrowRight" Size="Size.Small" Style="color:#f8fafc; padding:4px;" OnClick="@(() => MoverCamaraPasoAsync(1, 0))" />
                             </div>
-                            <div style="font-size:12px; color:#F1F5F9; margin-top:2px;">@ev.nvchMensajeCorto</div>
+                            <MudIconButton Icon="@Icons.Material.Rounded.KeyboardArrowDown" Size="Size.Small" Style="color:#f8fafc; padding:4px;" OnClick="@(() => MoverCamaraPasoAsync(0, -1))" />
                         </div>
                     }
-                }
-            </div>
-        </MudItem>
-    </MudGrid>
+                    else
+                    {
+                        <canvas id="oficinaCanvas" style="width:100%; height:auto; display:block; border-radius:16px; cursor:pointer;"></canvas>
+                    }
+                </div>
+
+                @* ROSTER DE AGENTES REDISEÑADO: ESTILO WIDGET iPHONE iOS 18, PURO TEXTO + MONOGRAMA *@
+                <div class="mt-3 d-flex flex-column" style="gap:16px;">
+                    @foreach (var ala in AlasOrdenadas.Where(a => _filtroOficina == 0 || a.Id == _filtroOficina))
+                    {
+                        var agentesAla = Main.Snapshot.Agentes.Where(a => a.iIdOficina == ala.Id).ToList();
+                        var ocupadosAla = agentesAla.Count(a => ResolverEstadoVisual(a).Ocupado);
+                        var libresAla = agentesAla.Count - ocupadosAla;
+                        var casosAla = PropuestasDeOficina(ala.Id).Count;
+                        <section class="ios-glass pa-4">
+                            <div class="d-flex flex-wrap align-center justify-space-between mb-3" style="gap:10px;">
+                                <div class="d-flex flex-wrap align-center" style="gap:8px;">
+                                    <span class="status-dot" style="color:@ala.Acento; width:9px; height:9px;"></span>
+                                    <span class="ios-title" style="font-size:16px; font-weight:700; color:#ffffff;">@ala.Titulo</span>
+                                    <span class="ios-pill tabular-nums">@ocupadosAla activos</span>
+                                    <span class="ios-pill tabular-nums" style="color:rgba(148,163,184,0.88);">@libresAla disponibles</span>
+                                </div>
+                                <div class="d-flex flex-wrap align-center" style="gap:8px;">
+                                    <span style="font-size:11.5px; font-family:var(--ios-mono); color:rgba(148,163,184,0.82);">@ala.Raiz</span>
+                                    <button type="button" class="ios-btn ios-btn-sm" @onclick="@(() => AbrirEscritorioPatron(ala.Id))">
+                                        Abrir Bandeja (@casosAla)
+                                    </button>
+                                </div>
+                            </div>
+
+                            <MudGrid Spacing="2">
+                                @foreach (var ag in agentesAla)
+                                {
+                                    var ev = ResolverEstadoVisual(ag);
+                                    var iniciales = ObtenerInicialesAgente(ag);
+                                    var subtitulo = string.IsNullOrWhiteSpace(ag.vchEsquemaObjetivo)
+                                        ? ag.nvchProyectoObjetivo
+                                        : $"{ag.nvchProyectoObjetivo} · {ag.vchEsquemaObjetivo}";
+                                    <MudItem xs="12" sm="6" md="4">
+                                        <div class="ios-agent-card" @onclick="@(() => InspeccionarYEnfocarAgenteAsync(ag))">
+                                            <div>
+                                                <div class="d-flex align-start justify-space-between" style="gap:10px;">
+                                                    <div class="d-flex align-center" style="min-width:0; gap:11px;">
+                                                        <div class="ios-monogram" style="@EstiloMonograma(ag.vchColorAvatar)">
+                                                            @iniciales
+                                                            <span class="ios-monogram-dot" style="background:@(ev.Ocupado ? "#0a84ff" : "#30d158");"></span>
+                                                        </div>
+                                                        <div style="min-width:0;">
+                                                            <div style="font-size:14.5px; font-weight:600; color:#ffffff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                                                                @LimpiarEmojis(ag.nvchNombreMostrar)
+                                                            </div>
+                                                            <div class="ios-agent-meta-sub" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                                                                @subtitulo@(ag.bSoloLectura ? " · LECTURA" : "")
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                    <span class="ios-pill" style="@($"border-color:{ev.ColorHex}; color:{ev.TextoHex}; background:{ev.FondoHex}; font-size:10px; padding:2px 9px; flex-shrink:0;")">
+                                                        @ev.Badge
+                                                    </span>
+                                                </div>
+
+                                                <div class="ios-agent-task-box mt-3">
+                                                    <div style="font-size:11.5px; font-weight:600; color:rgba(226,232,240,0.88); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                                                        Ubicación · @ev.Ubicacion
+                                                    </div>
+                                                    <div style="font-size:11.5px; color:@(string.IsNullOrWhiteSpace(ev.FolioDetalle) ? "rgba(148,163,184,0.78)" : "#93c5fd"); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                                                        @(string.IsNullOrWhiteSpace(ev.FolioDetalle) ? "Sin tareas asignadas en este momento" : LimpiarEmojis(ev.FolioDetalle))
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div class="d-flex align-center justify-space-between pt-2" style="border-top:1px solid rgba(255,255,255,0.07); gap:8px;">
+                                                <div class="d-flex align-center" style="gap:8px;">
+                                                    <div class="ios-energy-track">
+                                                        <div class="ios-energy-fill" style="width:@Math.Clamp(ag.iMotivacion, 10, 100)%; background:@(ag.iMotivacion >= 80 ? "#30d158" : "#ff9f0a");"></div>
+                                                    </div>
+                                                    <span class="tabular-nums" style="font-size:11px; font-weight:500; color:rgba(148,163,184,0.88);">
+                                                        @ag.iMotivacion%
+                                                    </span>
+                                                </div>
+                                                <div class="d-flex align-center" style="gap:6px;" @onclick:stopPropagation="true">
+                                                    <button type="button" class="ios-btn ios-btn-xs"
+                                                            @onclick="@(() => SeguirMonito3DAsync(ag))">
+                                                        Ubicar
+                                                    </button>
+                                                    @if (ag.vchCodigoAgente != "agente-estratega-ia")
+                                                    {
+                                                        <button type="button" class="ios-btn ios-btn-primary ios-btn-xs"
+                                                                @onclick="@(() => AbrirModalOrdenPatron(ag.vchCodigoAgente, ag.iIdOficina))">
+                                                            Asignar
+                                                        </button>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </MudItem>
+                                }
+                            </MudGrid>
+                        </section>
+                    }
+                </div>
+            </MudItem>
+
+            <MudItem xs="12" lg="3">
+                <div class="ios-glass pa-4" style="height:100%; max-height:880px; display:flex; flex-direction:column;">
+                    <div class="d-flex align-center justify-space-between mb-3">
+                        <span class="ios-title" style="font-size:15.5px; font-weight:700; color:#ffffff;">
+                            Actividad en Vivo
+                        </span>
+                        <span class="ios-pill" style="font-size:10.5px;">
+                            @(_filtroOficina == 0 ? "Ambas oficinas" : (_filtroOficina == 2 ? "Magdaleno" : "Alan"))
+                        </span>
+                    </div>
+
+                    @{
+                        var eventosFiltrados = Main.Snapshot.EventosRecientes
+                            .Where(e => _filtroOficina == 0 || e.iIdOficina == _filtroOficina)
+                            .Take(32)
+                            .ToList();
+                    }
+                    <div style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
+                        @if (eventosFiltrados.Count == 0)
+                        {
+                            <div style="font-size:12.5px; color:rgba(148,163,184,0.78); padding:14px 4px;">
+                                Sin eventos recientes para el alcance seleccionado.
+                            </div>
+                        }
+                        else
+                        {
+                            @foreach (var ev in eventosFiltrados)
+                            {
+                                <div class="ios-card @(ev.iIdPropuesta > 0 ? "ios-card-interactive" : "")"
+                                     style="padding:11px 13px;"
+                                     @onclick="@(() => { if (ev.iIdPropuesta > 0) AbrirPropuestaEspecificaEnBandeja(ev.iIdPropuesta); })">
+                                    <div class="d-flex justify-space-between align-center" style="gap:6px;">
+                                        <span class="d-flex align-center" style="gap:6px; font-size:11.5px; font-weight:600; color:#f8fafc; min-width:0;">
+                                            <span class="status-dot" style="color:@ev.vchColorAvatar;"></span>
+                                            <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                                                @(ev.iIdOficina == 1 ? "Alan" : "Magdaleno") · @LimpiarEmojis(ev.nvchNombreAgente)
+                                            </span>
+                                        </span>
+                                        <span class="tabular-nums" style="font-size:10.5px; color:rgba(148,163,184,0.80); flex-shrink:0;">
+                                            @ev.dtFecha.ToLocalTime().ToString("HH:mm")
+                                        </span>
+                                    </div>
+                                    <div style="font-size:12px; color:rgba(226,232,240,0.84); margin-top:4px; line-height:1.45;">
+                                        @LimpiarEmojis(ev.nvchMensajeCorto)
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+                </div>
+            </MudItem>
+        </MudGrid>
+    }
 </MudContainer>
 
-@* DRAWER DEL AGENTE AL HACER CLIC EN SU MONITO 3D *@
-<MudDrawer @bind-Open="_mostrarInspectorAgente" Anchor="Anchor.End" Elevation="8" Variant="@DrawerVariant.Temporary" Width="400px">
+@* INSPECTOR LATERAL DEL AGENTE *@
+<MudDrawer @bind-Open="_mostrarInspectorAgente" Anchor="Anchor.End" Elevation="0" Variant="@DrawerVariant.Temporary" Width="400px">
     @if (_agenteSeleccionado != null)
     {
         var evSel = ResolverEstadoVisual(_agenteSeleccionado);
-        <div class="pa-4" style="background:linear-gradient(180deg,#1E1B4B,#0F172A); color:#F8FAFC; min-height:100%;">
-            <div class="d-flex justify-space-between align-center mb-2">
-                <MudText Typo="Typo.h6" Class="game-title-font" Style="font-weight:700;">@_agenteSeleccionado.nvchNombreMostrar</MudText>
-                <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Inherit" OnClick="@(() => _mostrarInspectorAgente = false)" />
-            </div>
-            <div class="d-flex flex-wrap gap-1">
-                <MudChip T="string" Size="Size.Small" Style="@(_agenteSeleccionado.iIdOficina == 1 ? "background:#FBBF24; color:#451a03; font-weight:800;" : "background:#22D3EE; color:#083344; font-weight:800;")">@(_agenteSeleccionado.iIdOficina == 1 ? "Oficina Alan" : "Oficina Magdaleno")</MudChip>
-                <MudChip T="string" Size="Size.Small" Style="@($"background:{evSel.FondoHex}; color:{evSel.TextoHex}; border:1px solid {evSel.ColorHex}; font-weight:800;")">@evSel.Badge</MudChip>
-            </div>
-
-            <div class="mt-3">
-                <div class="d-flex justify-space-between">
-                    <span style="font-size:12px; color:#CBD5E1;">⚡ Motivación / Energía</span>
-                    <span style="font-size:12px; font-weight:800; color:#4ADE80;">@_agenteSeleccionado.iMotivacion%</span>
+        var tareasAgente = Main.Snapshot.Propuestas
+            .Where(p => p.iIdAgenteAutor == _agenteSeleccionado.iIdAgente && (p.iIdOficinaAutor == 0 || p.iIdOficinaAutor == _agenteSeleccionado.iIdOficina))
+            .OrderByDescending(p => p.iIdPropuesta)
+            .Take(5)
+            .ToList();
+        <div class="pa-5" style="color:#f8fafc; min-height:100%;">
+            <div class="d-flex justify-space-between align-center mb-3">
+                <div class="d-flex align-center" style="gap:11px;">
+                    <div class="ios-monogram" style="@EstiloMonograma(_agenteSeleccionado.vchColorAvatar)">
+                        @ObtenerInicialesAgente(_agenteSeleccionado)
+                    </div>
+                    <div>
+                        <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:rgba(148,163,184,0.82);">
+                            @(_agenteSeleccionado.iIdOficina == 1 ? "Oficina de Alan" : "Oficina de Magdaleno")
+                        </div>
+                        <h3 class="ios-title" style="font-size:18.5px; font-weight:700; margin:1px 0 0;">@LimpiarEmojis(_agenteSeleccionado.nvchNombreMostrar)</h3>
+                    </div>
                 </div>
-                <MudProgressLinear Value="@_agenteSeleccionado.iMotivacion" Color="Color.Success" Rounded="true" Size="Size.Medium" Class="mt-1" />
+                <MudIconButton Icon="@Icons.Material.Rounded.Close" Color="Color.Inherit" Size="Size.Small" OnClick="@(() => _mostrarInspectorAgente = false)" />
             </div>
 
-            <MudText Typo="Typo.body2" Class="mt-3" Style="color:#CBD5E1;">Proyecto: <strong>@_agenteSeleccionado.nvchProyectoObjetivo</strong></MudText>
-            <MudText Typo="Typo.body2" Style="color:#38BDF8;">Ubicación actual (3D): <strong>@evSel.Ubicacion (@evSel.Zona3D)</strong></MudText>
-
-            <MudPaper Class="pa-3 my-3" Style="background:#1E293B; color:#FFF; border-radius:12px; border:1px solid #475569;">
-                <div style="font-size:11px; color:#FBBF24; font-weight:700;">💬 ESTADO Y PENSAMIENTO</div>
-                <div style="font-size:13.5px; margin-top:4px;">"@_agenteSeleccionado.nvchPensamientoActual"</div>
-            </MudPaper>
-
-            <MudButton Variant="Variant.Filled" FullWidth="true" Size="Size.Large" Class="mb-3 game-dock-btn"
-                       Style="background: linear-gradient(135deg, #EC4899, #8B5CF6); color:#fff;"
-                       StartIcon="@Icons.Material.Filled.Campaign"
-                       OnClick="@(() => { var ag = _agenteSeleccionado; _mostrarInspectorAgente = false; AbrirModalOrdenPatron(ag.vchCodigoAgente, ag.iIdOficina); })">
-                📢 Pedirle una Tarea Directa como Patrón
-            </MudButton>
-
-            <MudSwitch T="bool" Value="_agenteSeleccionado.bAutonomoActivo" ValueChanged="CambiarAutonomiaAgenteAsync" Color="Color.Success"
-                       Label="Patrullaje Autónomo Activo (Si apagas se va al Arcade 🎮)" />
-
-            <MudNumericField T="int" @bind-Value="_agenteSeleccionado.iMinutosIntervaloPatrulla" Label="Intervalo de patrulla (minutos)" Min="5" Max="240" Variant="Variant.Outlined" Class="mt-3" />
-
-            <MudStack Spacing="2" Class="mt-4">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="GuardarAgenteSeleccionadoAsync">
-                    Guardar Ajustes
-                </MudButton>
-                @if (_agenteSeleccionado.vchCodigoAgente != "agente-estratega-ia")
+            <div class="d-flex flex-wrap gap-2 mb-4">
+                <span class="ios-pill" style="@($"border-color:{evSel.ColorHex}; color:{evSel.TextoHex}; background:{evSel.FondoHex};")">
+                    @evSel.Badge
+                </span>
+                <span class="ios-pill">@_agenteSeleccionado.nvchProyectoObjetivo</span>
+                @if (!string.IsNullOrWhiteSpace(_agenteSeleccionado.vchEsquemaObjetivo))
                 {
-                    <MudButton Variant="Variant.Outlined" Color="Color.Success" FullWidth="true" StartIcon="@Icons.Material.Filled.Radar"
-                               OnClick="@(() => ForzarAgenteIndividualAsync(_agenteSeleccionado.vchCodigoAgente))">
-                        Mandar a Inspeccionar Ahora
-                    </MudButton>
+                    <span class="ios-pill">Esquema @_agenteSeleccionado.vchEsquemaObjetivo</span>
                 }
-            </MudStack>
+            </div>
+
+            <div class="ios-card mb-3">
+                <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.055em; color:rgba(148,163,184,0.85);">
+                    Estado Operativo
+                </div>
+                <div style="font-size:13px; color:#f8fafc; margin-top:6px; line-height:1.5;">
+                    @LimpiarEmojis(_agenteSeleccionado.nvchPensamientoActual)
+                </div>
+                <div style="font-size:12px; color:rgba(148,163,184,0.85); margin-top:8px;">
+                    Ubicación: <strong style="color:#e2e8f0;">@evSel.Ubicacion</strong> · Energía: <strong style="color:#30d158;">@_agenteSeleccionado.iMotivacion%</strong>
+                </div>
+            </div>
+
+            @if (_agenteSeleccionado.vchCodigoAgente != "agente-estratega-ia")
+            {
+                <button type="button" class="ios-btn ios-btn-primary mb-3" style="width:100%; padding:10px 16px;"
+                        @onclick="@(() => { var ag = _agenteSeleccionado; _mostrarInspectorAgente = false; AbrirModalOrdenPatron(ag.vchCodigoAgente, ag.iIdOficina); })">
+                    Nueva Solicitud para este Agente
+                </button>
+            }
+
+            @if (tareasAgente.Count > 0)
+            {
+                <div class="ios-card mb-3">
+                    <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.055em; color:rgba(148,163,184,0.85); margin-bottom:8px;">
+                        Solicitudes Recientes (@tareasAgente.Count)
+                    </div>
+                    <div class="d-flex flex-column" style="gap:6px;">
+                        @foreach (var tp in tareasAgente)
+                        {
+                            var col = ColorDotEstatus(tp.vchEstatus);
+                            <div class="ios-mail-row" style="padding:8px 10px;"
+                                 @onclick="@(() => { _mostrarInspectorAgente = false; AbrirPropuestaEspecificaEnBandeja(tp.iIdPropuesta); })">
+                                <div class="d-flex align-center justify-space-between" style="font-size:11px;">
+                                    <span style="font-weight:600; color:#e2e8f0;">@tp.vchFolio</span>
+                                    <span style="color:@col; font-weight:600;">@EtiquetaEstatusPropuesta(tp.vchEstatus)</span>
+                                </div>
+                                <div style="font-size:12px; color:rgba(226,232,240,0.84); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                                    @LimpiarEmojis(tp.nvchTitulo)
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+
+            <div class="ios-card">
+                <MudSwitch T="bool" Value="_agenteSeleccionado.bAutonomoActivo" ValueChanged="CambiarAutonomiaAgenteAsync" Color="Color.Primary"
+                           Label="Patrullaje autónomo activo" />
+
+                <MudNumericField T="int" @bind-Value="_agenteSeleccionado.iMinutosIntervaloPatrulla"
+                                 Label="Intervalo de revisión (minutos)" Min="5" Max="240" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
+
+                <div class="d-flex flex-column gap-2 mt-4">
+                    <button type="button" class="ios-btn" style="width:100%;" @onclick="GuardarAgenteSeleccionadoAsync">
+                        Guardar Ajustes
+                    </button>
+                    @if (_agenteSeleccionado.vchCodigoAgente != "agente-estratega-ia")
+                    {
+                        <button type="button" class="ios-btn ios-btn-success" style="width:100%;"
+                                @onclick="@(() => ForzarAgenteIndividualAsync(_agenteSeleccionado.vchCodigoAgente))">
+                            Inspeccionar Proyecto Ahora
+                        </button>
+                    }
+                </div>
+            </div>
         </div>
     }
 </MudDrawer>
 
-@* MODAL: DAR ORDEN DIRECTA DEL PATRÓN A CUALQUIER AGENTE *@
+@* MODAL: NUEVA SOLICITUD DIRECTA A UN AGENTE *@
 <MudDialog @bind-Visible="_mostrarModalOrden" Options="@(new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true })">
     <TitleContent>
-        <MudText Typo="Typo.h6" Class="game-title-font" Style="font-weight:700;">
-            📢 Orden Directa del Patrón — Oficina de @(_ordenForm.iIdOficina == 1 ? "Alan" : "Magdaleno")
-        </MudText>
-    </TitleContent>
-    <DialogContent>
-        <MudAlert Severity="@(_ordenForm.iIdOficina == 1 ? Severity.Warning : Severity.Info)" Dense="true" Class="mb-3">
-            Esta orden es para la oficina de <strong>@(_ordenForm.iIdOficina == 1 ? "Alan (D:\\Proyectos)" : "Magdaleno (C:\\AgenteConecta)")</strong>.
-        </MudAlert>
-        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
-            El agente se reunirá primero en la <strong>Sala de Juntas</strong> con <strong>Estratega IA</strong>, auditará BD y código en <strong>Solo Lectura</strong> y te llevará el <strong>Plan Maestro completo</strong> a tu escritorio.
-        </MudAlert>
-
-        <MudStack Spacing="3">
-            <MudSelect T="int" Value="_ordenForm.iIdOficina" ValueChanged="CambiarOficinaModalOrden" Label="Oficina destino" Variant="Variant.Outlined">
-                <MudSelectItem Value="2">🟦 Mi Oficina — Magdaleno (C:\AgenteConecta)</MudSelectItem>
-                <MudSelectItem Value="1">🟧 Oficina de Alan (D:\Proyectos)</MudSelectItem>
-            </MudSelect>
-
-            <MudSelect T="string" @bind-Value="_ordenForm.vchCodigoAgente" Label="¿A qué Agente le encargas la misión?" Variant="Variant.Outlined">
-                @foreach (var agOpt in AgentesDisponiblesOrden(_ordenForm.iIdOficina))
-                {
-                    <MudSelectItem Value="@agOpt.vchCodigoAgente">@agOpt.nvchNombreMostrar (@agOpt.nvchProyectoObjetivo)</MudSelectItem>
-                }
-            </MudSelect>
-
-            <MudTextField @bind-Value="_ordenForm.nvchTituloCorto" Label="Título corto (opcional)" Placeholder="Ej. Etiqueta semver 1.0.0 en barra superior" Variant="Variant.Outlined" />
-
-            <MudTextField @bind-Value="_ordenForm.nvchInstruccion" Label="Describe tu idea corta (Estratega IA la expandirá a Plan Maestro)" Lines="4"
-                          Placeholder="Ej. Quiero que el CRM muestre la versión publicada empezando en 1.0.0..."
-                          Variant="Variant.Outlined" />
-
-            <MudSelect T="string" @bind-Value="_ordenForm.vchModalidad" Label="¿Cómo quieres que proceda?" Variant="Variant.Outlined">
-                <MudSelectItem Value="@("PLAN_MAESTRO")">📋 Modalidad A: Reunirse con Estratega IA, armar Plan Maestro completo y pedir mi firma</MudSelectItem>
-                <MudSelectItem Value="@("MODO_TURBO")">⚡ Modalidad B: Modo Turbo (Armar Plan Maestro + Pasar directo a ejecución + QA E2E)</MudSelectItem>
-            </MudSelect>
-        </MudStack>
-    </DialogContent>
-    <DialogActions>
-        <MudButton OnClick="@(() => _mostrarModalOrden = false)">Cancelar</MudButton>
-        <MudButton Variant="Variant.Filled" Style="background:linear-gradient(135deg,#EC4899,#8B5CF6); color:#fff; font-weight:700;"
-                   StartIcon="@Icons.Material.Filled.Send" OnClick="EnviarOrdenDirectaPatronAsync">
-            ¡Enviar a Sala de Juntas!
-        </MudButton>
-    </DialogActions>
-</MudDialog>
-
-@* ESCRITORIO DEL PATRÓN (SEPARADO CLARAMENTE ENTRE MAGDALENO Y ALAN) *@
-<MudDialog @bind-Visible="_mostrarEscritorioPatron" Options="@(new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true })">
-    <TitleContent>
-        <div class="d-flex flex-wrap align-center justify-space-between gap-2" style="width:100%;">
-            <MudText Typo="Typo.h6" Class="game-title-font" Style="font-weight:700;">
-                👑 Bandeja de Planes, Ejecución y QA — @(_filtroModalEscritorio == 2 ? "Oficina de Magdaleno" : (_filtroModalEscritorio == 1 ? "Oficina de Alan" : "Todo el Campus"))
-            </MudText>
-            <div class="d-flex flex-wrap gap-1">
-                <MudButton Size="Size.Small" Variant="@(_filtroModalEscritorio == 2 ? Variant.Filled : Variant.Outlined)"
-                           Style="@(_filtroModalEscritorio == 2 ? "background:#0891B2; color:#fff;" : "color:#0891B2; border-color:#0891B2;")"
-                           OnClick="@(() => _filtroModalEscritorio = 2)">
-                    🟦 Magdaleno (@PropuestasDeOficina(2).Count)
-                </MudButton>
-                <MudButton Size="Size.Small" Variant="@(_filtroModalEscritorio == 1 ? Variant.Filled : Variant.Outlined)"
-                           Style="@(_filtroModalEscritorio == 1 ? "background:#D97706; color:#fff;" : "color:#D97706; border-color:#D97706;")"
-                           OnClick="@(() => _filtroModalEscritorio = 1)">
-                    🟧 Alan (@PropuestasDeOficina(1).Count)
-                </MudButton>
-                <MudButton Size="Size.Small" Variant="@(_filtroModalEscritorio == 0 ? Variant.Filled : Variant.Outlined)"
-                           Color="Color.Primary"
-                           OnClick="@(() => _filtroModalEscritorio = 0)">
-                    🌍 Ambas (@Main.Snapshot.Propuestas.Count)
-                </MudButton>
+        <div class="d-flex align-center justify-space-between" style="width:100%;">
+            <div>
+                <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:rgba(148,163,184,0.85);">
+                    Nueva Asignación
+                </div>
+                <div class="ios-title" style="font-size:18.5px; font-weight:700; color:#ffffff;">
+                    Solicitud Directa — Oficina de @(_ordenForm.iIdOficina == 1 ? "Alan" : "Magdaleno")
+                </div>
             </div>
         </div>
     </TitleContent>
     <DialogContent>
-        @{
-            var listaModal = PropuestasDeOficina(_filtroModalEscritorio);
-        }
-        @if (listaModal.Count == 0)
-        {
-            <MudAlert Severity="Severity.Info">
-                No hay órdenes registradas en esta bandeja. Usa <strong>"📢 Pedir Tarea a un Agente"</strong> para iniciar una misión.
-            </MudAlert>
-        }
-        else
-        {
-            @foreach (var p in listaModal)
-            {
-                var esMag = p.iIdOficinaDestino == 2;
-                var colorBorde = esMag ? "#0891B2" : "#D97706";
-                <MudPaper Elevation="2" Class="pa-4 mb-3" Style="@($"border-left: 6px solid {colorBorde};")">
-                    <div class="d-flex flex-wrap justify-space-between align-center gap-2">
-                        <div class="d-flex flex-wrap align-center gap-1">
-                            <MudChip T="string" Size="Size.Small" Style="@(esMag ? "background:#0891B2; color:#fff; font-weight:800;" : "background:#D97706; color:#fff; font-weight:800;")">
-                                @(esMag ? "🟦 MAGDALENO" : "🟧 ALAN")
-                            </MudChip>
-                            <MudChip T="string" Size="Size.Small" Color="Color.Info">@p.nvchProyecto</MudChip>
-                            <MudChip T="string" Size="Size.Small" Style="@EstiloChipEstatusPropuesta(p.vchEstatus)">@EtiquetaEstatusPropuesta(p.vchEstatus)</MudChip>
-                        </div>
-                        <MudText Typo="Typo.caption">@p.vchFolio • @p.nvchNombreAgente + Estratega IA</MudText>
-                    </div>
+        <div class="ios-card mb-4" style="padding:11px 14px;">
+            <div style="font-size:12.5px; color:rgba(226,232,240,0.85); line-height:1.5;">
+                El agente analizará la base de datos y el repositorio en <strong>modo solo lectura</strong> junto con <strong>Estratega IA</strong> antes de ejecutar cambios sobre su worktree permanente.
+            </div>
+        </div>
 
-                    <MudText Typo="Typo.subtitle1" Class="mt-2" Style="font-weight:800;">@p.nvchTitulo</MudText>
-                    <MudText Typo="Typo.body2" Class="mt-1">@p.nvchResumenEjecutivo</MudText>
-
-                    <MudExpansionPanels Class="mt-2">
-                        <MudExpansionPanel Text="📄 Ver Plan Maestro Completo (.md)">
-                            <pre style="white-space:pre-wrap; font-size:12px; background:#0F172A; color:#E2E8F0; padding:12px; border-radius:8px;">@p.nvchPlanMaestroMarkdown</pre>
-                        </MudExpansionPanel>
-                    </MudExpansionPanels>
-
-                    @if (!string.IsNullOrWhiteSpace(p.vchRamaGit) || !string.IsNullOrWhiteSpace(p.nvchResumenEjecucion))
-                    {
-                        <MudAlert Severity="@(p.vchEstatus == "ERROR_COMPILACION" ? Severity.Error : Severity.Success)" Dense="true" Class="mt-2">
-                            @if (!string.IsNullOrWhiteSpace(p.vchRamaGit))
-                            {
-                                <div><strong>Rama Git:</strong> @p.vchRamaGit</div>
-                            }
-                            @if (!string.IsNullOrWhiteSpace(p.nvchRutaWorktree))
-                            {
-                                <div><strong>Worktree:</strong> @p.nvchRutaWorktree</div>
-                            }
-                            <div>@p.nvchResumenEjecucion</div>
-                        </MudAlert>
-                    }
-
-                    @if (p.vchEstatus == "PENDIENTE_FIRMA_PATRON" || p.vchEstatus == "POSPUESTO")
-                    {
-                        <div class="d-flex flex-wrap gap-2 mt-3">
-                            <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.CheckCircle"
-                                       OnClick="@(() => FirmarPropuestaAsync(p.iIdPropuesta, "APROBADO_EN_COLA"))">
-                                ✅ Aprobar (Programar en Worktree + Validar con QA)
-                            </MudButton>
-                            <MudButton Variant="Variant.Outlined" Color="Color.Warning"
-                                       OnClick="@(() => FirmarPropuestaAsync(p.iIdPropuesta, "POSPUESTO"))">
-                                ⏸️ Posponer
-                            </MudButton>
-                            <MudButton Variant="Variant.Outlined" Color="Color.Error"
-                                       OnClick="@(() => FirmarPropuestaAsync(p.iIdPropuesta, "RECHAZADO"))">
-                                ❌ Rechazar Definitivamente
-                            </MudButton>
-                        </div>
-                    }
-                </MudPaper>
-            }
-        }
-    </DialogContent>
-    <DialogActions>
-        <MudButton OnClick="@(() => _mostrarEscritorioPatron = false)">Cerrar</MudButton>
-    </DialogActions>
-</MudDialog>
-
-@* MODAL DE CONFIGURACIÓN *@
-<MudDialog @bind-Visible="_mostrarConfigModal" Options="@(new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true })">
-    <TitleContent>
-        <MudText Typo="Typo.h6" Class="game-title-font" Style="font-weight:700;">⚙️ Ajustes del Patrón & Nube Azure</MudText>
-    </TitleContent>
-    <DialogContent>
         <MudStack Spacing="3">
-            <MudTextField @bind-Value="_cfgForm.nvchNombrePatron" Label="Nombre de tu Monito de Patrón en la Oficina" Variant="Variant.Outlined" />
-            <MudTextField @bind-Value="_cfgForm.nvchEmailPatron" Label="Tu correo para recibir planes y reportes (Brevo SMTP)" Placeholder="tucorreo@dominio.com" Variant="Variant.Outlined" />
-            <MudTextField @bind-Value="_cfgForm.nvchUrlPublicaAzure" Label="URL Pública Azure (para botones de aprobación en correo)" Placeholder="https://conecta-oficina.azurewebsites.net" Variant="Variant.Outlined" />
-            <MudSwitch T="bool" @bind-Value="_cfgForm.bPatrullaGlobalActiva" Color="Color.Success" Label="Agentes patrullando 24/7 (si apagas, todos se van a la Sala Gamer 🎮)" />
+            <MudSelect T="int" Value="_ordenForm.iIdOficina" ValueChanged="CambiarOficinaModalOrden" Label="Oficina destino" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem Value="1">Oficina de Alan (D:\Proyectos)</MudSelectItem>
+                <MudSelectItem Value="2">Oficina de Magdaleno (C:\AgenteConecta)</MudSelectItem>
+            </MudSelect>
+
+            <MudSelect T="string" @bind-Value="_ordenForm.vchCodigoAgente" Label="Agente especialista responsable" Variant="Variant.Outlined" Margin="Margin.Dense">
+                @foreach (var agOpt in AgentesDisponiblesOrden(_ordenForm.iIdOficina))
+                {
+                    <MudSelectItem Value="@agOpt.vchCodigoAgente">@LimpiarEmojis(agOpt.nvchNombreMostrar) (@agOpt.nvchProyectoObjetivo)</MudSelectItem>
+                }
+            </MudSelect>
+
+            <MudTextField @bind-Value="_ordenForm.nvchTituloCorto" Label="Asunto breve" Placeholder="Ej. Revisión de cambios locales o nuevo módulo" Variant="Variant.Outlined" Margin="Margin.Dense" />
+
+            <MudTextField @bind-Value="_ordenForm.nvchInstruccion" Label="Descripción detallada del requerimiento" Lines="4"
+                          Placeholder="Describe qué necesitas analizar, diseñar o programar..."
+                          Variant="Variant.Outlined" />
+
+            <MudSelect T="string" @bind-Value="_ordenForm.vchModalidad" Label="Modalidad de ejecución" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem Value="@("PLAN_MAESTRO")">Plan Maestro — Diseñar propuesta y solicitar firma antes de programar</MudSelectItem>
+                <MudSelectItem Value="@("MODO_TURBO")">Ejecución Directa — Diseñar Plan Maestro, programar en Worktree y validar con QA E2E</MudSelectItem>
+            </MudSelect>
         </MudStack>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="@(() => _mostrarConfigModal = false)">Cancelar</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GuardarConfiguracionGlobalAsync">Guardar</MudButton>
+        <button type="button" class="ios-btn" @onclick="@(() => _mostrarModalOrden = false)">Cancelar</button>
+        <button type="button" class="ios-btn ios-btn-primary" @onclick="EnviarOrdenDirectaPatronAsync">
+            Enviar Solicitud
+        </button>
+    </DialogActions>
+</MudDialog>
+
+@* MODAL: BANDEJA EJECUTIVA ESTILO APPLE MAIL AL SELECCIONAR CARPETA EN 3D/2D O KPI *@
+<MudDialog @bind-Visible="_mostrarEscritorioPatron" Options="@(new DialogOptions { MaxWidth = MaxWidth.ExtraLarge, FullWidth = true })">
+    <TitleContent>
+        <div class="d-flex flex-wrap align-center justify-space-between" style="width:100%; gap:10px;">
+            <div>
+                <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.065em; color:rgba(148,163,184,0.85);">
+                    Cliente Ejecutivo de Solicitudes
+                </div>
+                <div class="ios-title" style="font-size:19px; font-weight:700; color:#ffffff;">
+                    Bandeja Organizada de Tareas — @TituloBandejaModal
+                </div>
+            </div>
+            <div class="d-flex align-center" style="gap:8px;">
+                <button type="button" class="ios-btn ios-btn-sm"
+                        @onclick="@(async () => { _mostrarEscritorioPatron = false; await CambiarVistaPrincipalAsync("BANDEJA"); })">
+                    Expandir a Pantalla Completa
+                </button>
+                <button type="button" class="ios-btn ios-btn-sm" @onclick="@(() => _mostrarEscritorioPatron = false)">
+                    Cerrar
+                </button>
+            </div>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @RenderBandejaEstiloCorreo(enModal: true)
+    </DialogContent>
+</MudDialog>
+
+@* MODAL: AJUSTES GLOBALES *@
+<MudDialog @bind-Visible="_mostrarConfigModal" Options="@(new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true })">
+    <TitleContent>
+        <div class="ios-title" style="font-size:18px; font-weight:700; color:#ffffff;">Configuración General</div>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudTextField @bind-Value="_cfgForm.nvchNombrePatron" Label="Nombre visible en dirección" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudTextField @bind-Value="_cfgForm.nvchEmailPatron" Label="Correo para notificaciones ejecutivas (SMTP)" Placeholder="correo@dominio.com" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudTextField @bind-Value="_cfgForm.nvchUrlPublicaAzure" Label="URL base para enlaces de autorización" Placeholder="https://conecta-oficina.azurewebsites.net" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudSwitch T="bool" @bind-Value="_cfgForm.bPatrullaGlobalActiva" Color="Color.Primary" Label="Patrullaje continuo habilitado" />
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <button type="button" class="ios-btn" @onclick="@(() => _mostrarConfigModal = false)">Cancelar</button>
+        <button type="button" class="ios-btn ios-btn-primary" @onclick="GuardarConfiguracionGlobalAsync">Guardar Cambios</button>
     </DialogActions>
 </MudDialog>
 
@@ -513,9 +603,21 @@
     private bool _luzDia = true;
     private bool _caminandoConPatron;
 
-    // 0 = Todo el Campus (vista inicial completa), 2 = Mi Oficina (Magdaleno), 1 = Oficina de Alan
+    private string _vistaPrincipal = "MAPA";
     private int _filtroOficina = 0;
-    private int _filtroModalEscritorio = 2;
+
+    // Estado del Cliente de Tareas Estilo Apple Mail / iOS 18
+    private int _filtroModalEscritorio = 0;
+    private string _categoriaBandeja = "TODAS";
+    private string _filtroProyectoBandeja = "";
+    private string _filtroAgenteBandeja = "";
+    private string _ordenBandeja = "RECIENTES";
+    private string _busquedaBandeja = "";
+    private string _pestanaLector = "COMPLETA";
+    private string _notaDecisionBandeja = "";
+    private int _idPropuestaSeleccionada = 0;
+    private bool _lectorMovilAbierto;
+    private readonly HashSet<int> _propuestasLeidas = new();
 
     private bool _mostrarInspectorAgente;
     private OfiaAgenteEstado? _agenteSeleccionado;
@@ -525,13 +627,21 @@
     private DtoSaveConfiguracionOficina _cfgForm = new();
     private DtoOrdenDirectaPatron _ordenForm = new();
 
-    private sealed record AlaRoster(int Id, string Titulo, string Etiqueta, string Raiz, string Fondo, string Acento, string Boton);
+    private sealed record AlaRoster(int Id, string Titulo, string Etiqueta, string Raiz, string Acento);
     private sealed record EstadoVisualAgente(bool Ocupado, string Badge, string Ubicacion, string Zona3D, string ColorHex, string FondoHex, string TextoHex, string FolioDetalle);
+    private sealed record CategoriaCorreoInfo(string Codigo, string Nombre, string ColorDot);
+    private sealed record EtapaCicloInfo(string Titulo, string Subtitulo, string ClaseCss, string ColorDot);
 
-    private static readonly AlaRoster[] AlasRoster =
+    private static readonly CategoriaCorreoInfo[] CategoriasCorreo =
     {
-        new(2, "Mi Oficina (Magdaleno)", "MAGDALENO", @"C:\AgenteConecta", "#082f49", "#22D3EE", "#0891B2"),
-        new(1, "Oficina de Alan", "ALAN", @"D:\Proyectos", "#422006", "#FBBF24", "#D97706")
+        new("POR_APROBAR", "Por Aprobar", "#ff9f0a"),
+        new("PENDIENTES_COLA", "Pendientes en Cola", "#5e5ce6"),
+        new("PLANEANDO", "En Planeación", "#32ade6"),
+        new("EJECUCION", "En Ejecución", "#0a84ff"),
+        new("COMPLETADAS", "Completadas", "#30d158"),
+        new("ATENCION", "Con Atención", "#ff453a"),
+        new("RECHAZADAS", "Rechazadas", "#94a3b8"),
+        new("TODAS", "Todas las Tareas", "#e2e8f0")
     };
 
     private int OficinaLocalDefault =>
@@ -541,19 +651,716 @@
         OficinaLocalDefault == 1
             ? new[]
             {
-                new AlaRoster(1, "Mi Oficina (Alan)", "ALAN", @"D:\Proyectos", "#422006", "#FBBF24", "#D97706"),
-                new AlaRoster(2, "Oficina de Magdaleno", "MAGDALENO", @"C:\AgenteConecta", "#082f49", "#22D3EE", "#0891B2")
+                new AlaRoster(1, "Oficina de Alan", "ALAN", @"D:\Proyectos", "#ff9f0a"),
+                new AlaRoster(2, "Oficina de Magdaleno", "MAGDALENO", @"C:\AgenteConecta", "#14b8a6")
             }
-            : AlasRoster;
+            : new[]
+            {
+                new AlaRoster(2, "Oficina de Magdaleno", "MAGDALENO", @"C:\AgenteConecta", "#14b8a6"),
+                new AlaRoster(1, "Oficina de Alan", "ALAN", @"D:\Proyectos", "#ff9f0a")
+            };
+
     private string TituloFiltroActual => _filtroOficina switch
     {
-        2 => "Oficina de Magdaleno (C:\\AgenteConecta)",
-        1 => "Oficina de Alan (D:\\Proyectos)",
-        _ => "Todo el Campus (Magdaleno + Alan)"
+        2 => "Oficina de Magdaleno",
+        1 => "Oficina de Alan",
+        _ => "Campus Completo (Alan y Magdaleno)"
+    };
+
+    private string TituloBandejaModal => _filtroModalEscritorio switch
+    {
+        2 => "Oficina de Magdaleno",
+        1 => "Oficina de Alan",
+        _ => "Ambas Oficinas"
     };
 
     private string EngineName => _modo3D ? "oficina3DEngine" : "oficina2DEngine";
     private string ViewportId => _modo3D ? "oficina3d-viewport" : "oficinaCanvas";
+
+    private RenderFragment RenderBandejaEstiloCorreo(bool enModal) => __builder =>
+    {
+        var baseOficina = PropuestasDeOficina(_filtroModalEscritorio);
+        var proyectosFiltro = baseOficina
+            .Select(p => p.nvchProyecto)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n)
+            .ToList();
+        var agentesFiltro = baseOficina
+            .Select(p => LimpiarEmojis(p.nvchNombreAgente))
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n)
+            .ToList();
+
+        var filtradas = FiltrarPropuestasCorreo(baseOficina);
+        var seleccionada = filtradas.FirstOrDefault(p => p.iIdPropuesta == _idPropuestaSeleccionada) ?? filtradas.FirstOrDefault();
+        if (seleccionada != null && _idPropuestaSeleccionada != seleccionada.iIdPropuesta)
+        {
+            _idPropuestaSeleccionada = seleccionada.iIdPropuesta;
+            _propuestasLeidas.Add(seleccionada.iIdPropuesta);
+        }
+
+        @* BARRA SUPERIOR DE FILTROS DEL CLIENTE DE CORREO *@
+        <div class="d-flex flex-wrap align-center justify-space-between mb-3" style="gap:10px;">
+            <div class="ios-segmented">
+                <button type="button" class="ios-seg-btn @(_filtroModalEscritorio == 0 ? "active" : "")"
+                        @onclick="@(() => CambiarOficinaBandeja(0))">
+                    Ambas Oficinas (@Main.Snapshot.Propuestas.Count)
+                </button>
+                <button type="button" class="ios-seg-btn @(_filtroModalEscritorio == 1 ? "active" : "")"
+                        @onclick="@(() => CambiarOficinaBandeja(1))">
+                    Oficina Alan (@PropuestasDeOficina(1).Count)
+                </button>
+                <button type="button" class="ios-seg-btn @(_filtroModalEscritorio == 2 ? "active" : "")"
+                        @onclick="@(() => CambiarOficinaBandeja(2))">
+                    Oficina Magdaleno (@PropuestasDeOficina(2).Count)
+                </button>
+            </div>
+
+            <div class="d-flex flex-wrap align-center" style="gap:8px;">
+                <select class="ios-select"
+                        value="@_filtroProyectoBandeja"
+                        @onchange="@(e => { _filtroProyectoBandeja = e.Value?.ToString() ?? ""; _idPropuestaSeleccionada = 0; })">
+                    <option value="" style="background:#0f172a; color:#f8fafc;">Todos los proyectos</option>
+                    @foreach (var proyName in proyectosFiltro)
+                    {
+                        <option value="@proyName" style="background:#0f172a; color:#f8fafc;">@proyName</option>
+                    }
+                </select>
+
+                <select class="ios-select"
+                        value="@_filtroAgenteBandeja"
+                        @onchange="@(e => { _filtroAgenteBandeja = e.Value?.ToString() ?? ""; _idPropuestaSeleccionada = 0; })">
+                    <option value="" style="background:#0f172a; color:#f8fafc;">Todos los agentes</option>
+                    @foreach (var agName in agentesFiltro)
+                    {
+                        <option value="@agName" style="background:#0f172a; color:#f8fafc;">@agName</option>
+                    }
+                </select>
+
+                <select class="ios-select"
+                        value="@_ordenBandeja"
+                        @onchange="@(e => _ordenBandeja = e.Value?.ToString() ?? "RECIENTES")">
+                    <option value="RECIENTES" style="background:#0f172a; color:#f8fafc;">Ordenar: Más recientes</option>
+                    <option value="PRIORIDAD" style="background:#0f172a; color:#f8fafc;">Ordenar: Atención prioritaria</option>
+                    <option value="PROYECTO" style="background:#0f172a; color:#f8fafc;">Ordenar: Proyecto A-Z</option>
+                </select>
+
+                <button type="button" class="ios-btn ios-btn-primary ios-btn-sm"
+                        @onclick="@(() => AbrirModalOrdenPatron("", _filtroModalEscritorio is 1 or 2 ? _filtroModalEscritorio : OficinaLocalDefault))">
+                    Nueva Solicitud
+                </button>
+            </div>
+        </div>
+
+        <div class="ios-mail-shell @(_lectorMovilAbierto && seleccionada != null ? "mobile-reading" : "")">
+            @* COLUMNA 1: BUZONES CATEGORIZADOS ESTILO APPLE MAIL *@
+            <aside class="ios-mail-sidebar">
+                <div class="d-none d-md-block" style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:rgba(148,163,184,0.75); padding:4px 10px 8px;">
+                    Categorías
+                </div>
+                @foreach (var cat in CategoriasCorreo)
+                {
+                    var totalCat = ContarPorCategoria(baseOficina, cat.Codigo);
+                    var badgeStyle = cat.Codigo == "ATENCION" && totalCat > 0
+                        ? "background:rgba(255,69,58,0.28); color:#fca5a5;"
+                        : (cat.Codigo == "POR_APROBAR" && totalCat > 0
+                            ? "background:rgba(255,159,10,0.28); color:#fde68a;"
+                            : "");
+                    <button type="button"
+                            class="ios-mailbox-btn @(_categoriaBandeja == cat.Codigo ? "active" : "")"
+                            @onclick="@(() => SeleccionarCategoriaBandeja(cat.Codigo))">
+                        <span class="d-flex align-center" style="gap:8px;">
+                            <span class="status-dot" style="color:@cat.ColorDot;"></span>
+                            <span>@cat.Nombre</span>
+                        </span>
+                        <span class="ios-count-badge" style="@badgeStyle">@totalCat</span>
+                    </button>
+                }
+            </aside>
+
+            @* COLUMNA 2: LISTA DE SOLICITUDES CON INDICADORES DE LECTURA Y EXTRACTO *@
+            <section class="ios-mail-list-pane">
+                <div class="ios-mail-search-bar">
+                    <div class="d-flex align-center" style="gap:6px;">
+                        <input type="text"
+                               class="ios-search-input"
+                               placeholder="Buscar por folio, proyecto, agente o asunto..."
+                               @bind="_busquedaBandeja"
+                               @bind:event="oninput" />
+                        @if (!string.IsNullOrWhiteSpace(_busquedaBandeja) || !string.IsNullOrWhiteSpace(_filtroProyectoBandeja) || !string.IsNullOrWhiteSpace(_filtroAgenteBandeja))
+                        {
+                            <button type="button" class="ios-btn ios-btn-xs" @onclick="LimpiarFiltrosBandeja">
+                                Limpiar
+                            </button>
+                        }
+                    </div>
+                    <div class="d-flex justify-space-between align-center tabular-nums" style="font-size:11px; color:rgba(148,163,184,0.82); padding:0 2px;">
+                        <span style="font-weight:600; color:#e2e8f0;">@NombreCategoriaActual()</span>
+                        <span>@filtradas.Count @(filtradas.Count == 1 ? "solicitud" : "solicitudes")</span>
+                    </div>
+                </div>
+
+                <div class="ios-mail-items">
+                    @if (filtradas.Count == 0)
+                    {
+                        <div style="padding:32px 18px; text-align:center; color:rgba(148,163,184,0.80); font-size:13px;">
+                            <div style="font-weight:600; color:#e2e8f0; margin-bottom:6px;">Sin tareas en este buzón</div>
+                            <div>Prueba seleccionando otra categoría o limpiando los filtros superiores.</div>
+                        </div>
+                    }
+                    else
+                    {
+                        @foreach (var item in filtradas)
+                        {
+                            var activa = seleccionada?.iIdPropuesta == item.iIdPropuesta;
+                            var colorEst = ColorDotEstatus(item.vchEstatus);
+                            var nombreOfi = item.iIdOficinaDestino == 2 ? "Magdaleno" : "Alan";
+                            var noLeida = !_propuestasLeidas.Contains(item.iIdPropuesta);
+                            var colorDotFila = item.vchEstatus == "ERROR_COMPILACION" ? "#ff453a"
+                                : (item.vchEstatus is "PENDIENTE_FIRMA_PATRON" or "POSPUESTO" ? "#ff9f0a"
+                                : (noLeida ? "#0a84ff" : "rgba(148,163,184,0.35)"));
+
+                            <div class="ios-mail-row @(activa ? "selected" : "")"
+                                 @onclick="@(() => SeleccionarPropuestaEnLista(item.iIdPropuesta))">
+                                <span class="ios-mail-unread-dot" style="background:@colorDotFila; box-shadow:@(noLeida || item.vchEstatus == "ERROR_COMPILACION" ? $"0 0 7px {colorDotFila}" : "none");"></span>
+
+                                <div class="d-flex align-center justify-space-between" style="gap:6px;">
+                                    <span style="font-size:11.5px; font-weight:600; color:rgba(241,245,249,0.92); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                                        @LimpiarEmojis(item.nvchNombreAgente) · @nombreOfi
+                                    </span>
+                                    <span class="tabular-nums" style="font-size:10.5px; color:rgba(148,163,184,0.82); flex-shrink:0;">
+                                        @item.dtCreacion.ToLocalTime().ToString("dd MMM HH:mm")
+                                    </span>
+                                </div>
+
+                                <div style="font-size:13.5px; font-weight:@(noLeida ? "700" : "600"); color:#ffffff; margin-top:3px; line-height:1.35;">
+                                    @LimpiarEmojis(item.nvchTitulo)
+                                </div>
+
+                                <div class="ios-mail-excerpt">
+                                    @ObtenerExtractoLimpio(item)
+                                </div>
+
+                                <div class="d-flex align-center justify-space-between mt-2" style="gap:6px;">
+                                    <span style="font-size:10.5px; font-family:var(--ios-mono); color:rgba(148,163,184,0.88); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                                        @item.vchFolio · @item.nvchProyecto
+                                    </span>
+                                    <span style="font-size:10.5px; font-weight:600; color:@colorEst; white-space:nowrap;">
+                                        @EtiquetaEstatusPropuesta(item.vchEstatus)
+                                    </span>
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+            </section>
+
+            @* COLUMNA 3: PANEL LECTOR EJECUTIVO CON CICLO DE VIDA Y ACCIONES *@
+            <article class="ios-mail-reader">
+                @if (seleccionada == null)
+                {
+                    <div style="margin:auto; text-align:center; color:rgba(148,163,184,0.78); max-width:360px;">
+                        <div style="font-size:15.5px; font-weight:600; color:#e2e8f0; margin-bottom:6px;">Ninguna tarea seleccionada</div>
+                        <div style="font-size:13px; line-height:1.5;">Selecciona una solicitud en la columna central para inspeccionar su ciclo de vida, entregables en Worktree y Plan Maestro.</div>
+                    </div>
+                }
+                else
+                {
+                    var colorSel = ColorDotEstatus(seleccionada.vchEstatus);
+                    var duenoSel = seleccionada.iIdOficinaDestino == 2 ? "Oficina de Magdaleno" : "Oficina de Alan";
+                    var etapas = ConstruirCicloDeVida(seleccionada);
+
+                    <div class="ios-mobile-back-bar">
+                        <button type="button" class="ios-btn ios-btn-sm" @onclick="@(() => _lectorMovilAbierto = false)">
+                            Volver a la lista
+                        </button>
+                    </div>
+
+                    @* ENCABEZADO FORMAL ESTILO APPLE MAIL *@
+                    <div class="pb-4 mb-4" style="border-bottom:1px solid rgba(255,255,255,0.10);">
+                        <div class="d-flex flex-wrap align-center justify-space-between" style="gap:8px;">
+                            <div class="d-flex flex-wrap align-center" style="gap:6px;">
+                                <span class="ios-pill" style="@($"border-color:{colorSel}; color:{colorSel};")">
+                                    <span class="status-dot" style="color:@colorSel;"></span>
+                                    @EtiquetaEstatusPropuesta(seleccionada.vchEstatus)
+                                </span>
+                                <span class="ios-pill">@seleccionada.vchSeveridad · @FormatearCategoria(seleccionada.vchCategoria)</span>
+                                <span class="ios-pill">@seleccionada.nvchProyecto</span>
+                            </div>
+
+                            <div class="d-flex align-center" style="gap:6px;">
+                                <button type="button" class="ios-btn ios-btn-xs"
+                                        @onclick="@(() => IrAlAgenteEnMapaAsync(seleccionada))">
+                                    Ubicar Agente en 3D
+                                </button>
+                            </div>
+                        </div>
+
+                        <h2 class="ios-title" style="font-size:21px; font-weight:700; color:#ffffff; margin:12px 0 4px; line-height:1.3;">
+                            @LimpiarEmojis(seleccionada.nvchTitulo)
+                        </h2>
+
+                        <div class="ios-mail-meta-grid">
+                            <div class="ios-mail-meta-item">
+                                <span class="ios-mail-meta-key">De</span>
+                                <span style="color:#f8fafc; font-weight:600;">@LimpiarEmojis(seleccionada.nvchNombreAgente)</span>
+                            </div>
+                            <div class="ios-mail-meta-item">
+                                <span class="ios-mail-meta-key">Para</span>
+                                <span>@duenoSel</span>
+                            </div>
+                            <div class="ios-mail-meta-item">
+                                <span class="ios-mail-meta-key">Folio</span>
+                                <span style="font-family:var(--ios-mono); color:#93c5fd;">@seleccionada.vchFolio</span>
+                            </div>
+                            <div class="ios-mail-meta-item tabular-nums">
+                                <span class="ios-mail-meta-key">Fecha</span>
+                                <span>
+                                    @seleccionada.dtCreacion.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+                                    @if (seleccionada.dtFinEjecucion.HasValue)
+                                    {
+                                        <span> · Fin @seleccionada.dtFinEjecucion.Value.ToLocalTime().ToString("HH:mm")</span>
+                                    }
+                                </span>
+                            </div>
+                        </div>
+
+                        @* ACCIONES EJECUTIVAS DE FIRMA O REENCOLADO *@
+                        @if (seleccionada.vchEstatus is "PENDIENTE_FIRMA_PATRON" or "POSPUESTO")
+                        {
+                            <div class="mt-4 pt-3" style="border-top:1px solid rgba(255,255,255,0.08);">
+                                <div class="d-flex flex-wrap align-center" style="gap:8px;">
+                                    <input type="text"
+                                           class="ios-search-input"
+                                           style="flex:1; min-width:220px;"
+                                           placeholder="Nota o instrucción opcional para la ejecución..."
+                                           @bind="_notaDecisionBandeja" />
+                                    <button type="button" class="ios-btn ios-btn-primary"
+                                            @onclick="@(() => FirmarPropuestaAsync(seleccionada.iIdPropuesta, "APROBADO_EN_COLA"))">
+                                        Aprobar y Ejecutar
+                                    </button>
+                                    <button type="button" class="ios-btn ios-btn-warning"
+                                            @onclick="@(() => FirmarPropuestaAsync(seleccionada.iIdPropuesta, "POSPUESTO"))">
+                                        Posponer
+                                    </button>
+                                    <button type="button" class="ios-btn ios-btn-danger"
+                                            @onclick="@(() => FirmarPropuestaAsync(seleccionada.iIdPropuesta, "RECHAZADO"))">
+                                        Rechazar
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                        else if (seleccionada.vchEstatus is "ERROR_COMPILACION" or "RECHAZADO")
+                        {
+                            <div class="d-flex flex-wrap align-center justify-space-between mt-4 pt-3" style="gap:8px; border-top:1px solid rgba(255,255,255,0.08);">
+                                <span style="font-size:12px; color:rgba(226,232,240,0.78);">
+                                    Puedes reenviar esta solicitud a la cola de ejecución en su Worktree permanente.
+                                </span>
+                                <button type="button" class="ios-btn ios-btn-primary ios-btn-sm"
+                                        @onclick="@(() => FirmarPropuestaAsync(seleccionada.iIdPropuesta, "APROBADO_EN_COLA"))">
+                                    Reintentar en Cola
+                                </button>
+                            </div>
+                        }
+                    </div>
+
+                    @* LÍNEA DE TIEMPO DEL CICLO DE VIDA (5 ETAPAS) *@
+                    <div class="ios-lifecycle-bar">
+                        @foreach (var et in etapas)
+                        {
+                            <div class="ios-lifecycle-step @et.ClaseCss">
+                                <div class="d-flex align-center" style="gap:6px; font-size:11px; font-weight:700; color:#f8fafc;">
+                                    <span class="status-dot" style="color:@et.ColorDot; width:6px; height:6px;"></span>
+                                    <span>@et.Titulo</span>
+                                </div>
+                                <div style="font-size:10.5px; color:rgba(226,232,240,0.72);">@et.Subtitulo</div>
+                            </div>
+                        }
+                    </div>
+
+                    @* SELECTOR DE SECCIÓN EN EL LECTOR *@
+                    <div class="d-flex align-center justify-space-between mb-3" style="gap:8px;">
+                        <div class="ios-segmented">
+                            <button type="button" class="ios-seg-btn @(_pestanaLector == "COMPLETA" ? "active" : "")"
+                                    @onclick="@(() => _pestanaLector = "COMPLETA")">
+                                Vista Completa
+                            </button>
+                            <button type="button" class="ios-seg-btn @(_pestanaLector == "RESUMEN" ? "active" : "")"
+                                    @onclick="@(() => _pestanaLector = "RESUMEN")">
+                                Resumen y Entregables
+                            </button>
+                            <button type="button" class="ios-seg-btn @(_pestanaLector == "PLAN" ? "active" : "")"
+                                    @onclick="@(() => _pestanaLector = "PLAN")">
+                                Plan Maestro (.md)
+                            </button>
+                        </div>
+                    </div>
+
+                    @if (_pestanaLector is "COMPLETA" or "RESUMEN")
+                    {
+                        @* RESUMEN EJECUTIVO *@
+                        <div class="ios-card mb-3">
+                            <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:rgba(148,163,184,0.85); margin-bottom:6px;">
+                                Resumen Ejecutivo
+                            </div>
+                            <div style="font-size:13.5px; line-height:1.62; color:#f1f5f9; white-space:pre-line;">
+                                @LimpiarEmojis(seleccionada.nvchResumenEjecutivo)
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(seleccionada.nvchNotaPatron))
+                            {
+                                <div class="mt-3 pt-2" style="border-top:1px solid rgba(255,255,255,0.08); font-size:12.5px; color:#fde68a;">
+                                    <strong>Instrucción de Dirección:</strong> @LimpiarEmojis(seleccionada.nvchNotaPatron)
+                                </div>
+                            }
+                        </div>
+
+                        @* ENTREGABLES EN WORKTREE Y DICTAMEN QA *@
+                        @if (!string.IsNullOrWhiteSpace(seleccionada.vchRamaGit)
+                             || !string.IsNullOrWhiteSpace(seleccionada.nvchRutaWorktree)
+                             || !string.IsNullOrWhiteSpace(seleccionada.nvchRutaScriptSqlPendiente)
+                             || !string.IsNullOrWhiteSpace(seleccionada.nvchResumenEjecucion))
+                        {
+                            var esError = seleccionada.vchEstatus == "ERROR_COMPILACION";
+                            <div class="ios-card mb-3" style="@($"border-color:{(esError ? "rgba(255,69,58,0.45)" : "rgba(48,209,88,0.35)")};")">
+                                <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:@(esError ? "#fca5a5" : "#86efac"); margin-bottom:10px;">
+                                    @(esError ? "Diagnóstico Técnico de Atención" : "Entregables en Worktree y Validación QA")
+                                </div>
+
+                                <div class="d-flex flex-column" style="gap:7px; font-size:12.5px; color:rgba(226,232,240,0.90); margin-bottom:10px;">
+                                    @if (!string.IsNullOrWhiteSpace(seleccionada.vchRamaGit))
+                                    {
+                                        <div class="d-flex flex-wrap align-center justify-space-between" style="gap:8px;">
+                                            <div><strong>Rama Git:</strong> <code>@seleccionada.vchRamaGit</code></div>
+                                            <button type="button" class="ios-btn ios-btn-xs" @onclick="@(() => CopiarTextoAsync(seleccionada.vchRamaGit, "Rama Git copiada."))">Copiar</button>
+                                        </div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(seleccionada.nvchRutaWorktree))
+                                    {
+                                        <div class="d-flex flex-wrap align-center justify-space-between" style="gap:8px;">
+                                            <div><strong>Worktree Fijo:</strong> <code>@seleccionada.nvchRutaWorktree</code></div>
+                                            <button type="button" class="ios-btn ios-btn-xs" @onclick="@(() => CopiarTextoAsync(seleccionada.nvchRutaWorktree, "Ruta Worktree copiada."))">Copiar</button>
+                                        </div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(seleccionada.nvchRutaScriptSqlPendiente))
+                                    {
+                                        <div class="d-flex flex-wrap align-center justify-space-between" style="gap:8px;">
+                                            <div><strong>Script SQL Pendiente:</strong> <code>@seleccionada.nvchRutaScriptSqlPendiente</code></div>
+                                            <button type="button" class="ios-btn ios-btn-xs" @onclick="@(() => CopiarTextoAsync(seleccionada.nvchRutaScriptSqlPendiente, "Ruta SQL copiada."))">Copiar</button>
+                                        </div>
+                                    }
+                                </div>
+
+                                @if (!string.IsNullOrWhiteSpace(seleccionada.nvchResumenEjecucion))
+                                {
+                                    <pre class="ios-code-block">@LimpiarEmojis(seleccionada.nvchResumenEjecucion)</pre>
+                                }
+                            </div>
+                        }
+                    }
+
+                    @if (_pestanaLector is "COMPLETA" or "PLAN")
+                    {
+                        <div class="ios-card">
+                            <div class="d-flex align-center justify-space-between mb-2">
+                                <span style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:rgba(148,163,184,0.85);">
+                                    Plan Maestro Técnico (.md)
+                                </span>
+                                @if (!string.IsNullOrWhiteSpace(seleccionada.nvchRutaArchivoPlan))
+                                {
+                                    <button type="button" class="ios-btn ios-btn-xs"
+                                            @onclick="@(() => CopiarTextoAsync(seleccionada.nvchRutaArchivoPlan, "Ruta del plan copiada."))">
+                                        Copiar ruta
+                                    </button>
+                                }
+                            </div>
+                            <pre class="ios-code-block">@LimpiarEmojis(seleccionada.nvchPlanMaestroMarkdown)</pre>
+                        </div>
+                    }
+                }
+            </article>
+        </div>
+    };
+
+    private static bool CoincideCategoria(OfiaPropuesta p, string categoria) => categoria switch
+    {
+        "POR_APROBAR" => p.vchEstatus is "PENDIENTE_FIRMA_PATRON" or "POSPUESTO",
+        "PENDIENTES_COLA" => p.vchEstatus == "APROBADO_EN_COLA",
+        "PLANEANDO" => p.vchEstatus == "PLANEANDO",
+        "EJECUCION" => p.vchEstatus is "PROGRAMANDO_WORKTREE" or "VALIDANDO_QA" or "CORRIGIENDO_ERRORES" or "ENTREGANDO_REPORTE",
+        "COMPLETADAS" => p.vchEstatus is "COMPLETADO" or "COMPILADO_LISTO" or "APLICADO_MERGE",
+        "ATENCION" => p.vchEstatus == "ERROR_COMPILACION",
+        "RECHAZADAS" => p.vchEstatus == "RECHAZADO",
+        _ => true
+    };
+
+    private static int ContarPorCategoria(List<OfiaPropuesta> lista, string categoria) =>
+        lista.Count(p => CoincideCategoria(p, categoria));
+
+    private static int PesoPrioridadEstatus(string est) => est switch
+    {
+        "PENDIENTE_FIRMA_PATRON" => 1,
+        "ERROR_COMPILACION" => 2,
+        "CORRIGIENDO_ERRORES" => 3,
+        "VALIDANDO_QA" => 4,
+        "PROGRAMANDO_WORKTREE" => 5,
+        "APROBADO_EN_COLA" => 6,
+        "PLANEANDO" => 7,
+        "POSPUESTO" => 8,
+        "ENTREGANDO_REPORTE" => 9,
+        "COMPLETADO" or "COMPILADO_LISTO" or "APLICADO_MERGE" => 10,
+        _ => 11
+    };
+
+    private List<OfiaPropuesta> FiltrarPropuestasCorreo(List<OfiaPropuesta> baseOficina)
+    {
+        IEnumerable<OfiaPropuesta> q = baseOficina.Where(p => CoincideCategoria(p, _categoriaBandeja));
+
+        if (!string.IsNullOrWhiteSpace(_filtroProyectoBandeja))
+            q = q.Where(p => string.Equals(p.nvchProyecto, _filtroProyectoBandeja, StringComparison.OrdinalIgnoreCase));
+
+        if (!string.IsNullOrWhiteSpace(_filtroAgenteBandeja))
+            q = q.Where(p => string.Equals(LimpiarEmojis(p.nvchNombreAgente), _filtroAgenteBandeja, StringComparison.OrdinalIgnoreCase));
+
+        if (!string.IsNullOrWhiteSpace(_busquedaBandeja))
+        {
+            var term = _busquedaBandeja.Trim();
+            q = q.Where(p =>
+                (p.vchFolio ?? "").Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                (p.nvchTitulo ?? "").Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                (p.nvchProyecto ?? "").Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                (p.nvchNombreAgente ?? "").Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                (p.nvchResumenEjecutivo ?? "").Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                (p.nvchResumenEjecucion ?? "").Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return _ordenBandeja switch
+        {
+            "PRIORIDAD" => q.OrderBy(p => PesoPrioridadEstatus(p.vchEstatus)).ThenByDescending(p => p.iIdPropuesta).ToList(),
+            "PROYECTO" => q.OrderBy(p => p.nvchProyecto).ThenByDescending(p => p.iIdPropuesta).ToList(),
+            _ => q.OrderByDescending(p => p.iIdPropuesta).ToList()
+        };
+    }
+
+    private static EtapaCicloInfo[] ConstruirCicloDeVida(OfiaPropuesta p)
+    {
+        var est = p.vchEstatus ?? "";
+        return est switch
+        {
+            "PLANEANDO" => new[]
+            {
+                new EtapaCicloInfo("1. Planeación", "En Sala Común", "current", "#32ade6"),
+                new EtapaCicloInfo("2. Aprobación", "Pendiente", "", "#64748b"),
+                new EtapaCicloInfo("3. Worktree", "Pendiente", "", "#64748b"),
+                new EtapaCicloInfo("4. QA E2E", "Pendiente", "", "#64748b"),
+                new EtapaCicloInfo("5. Entrega", "Pendiente", "", "#64748b")
+            },
+            "PENDIENTE_FIRMA_PATRON" or "POSPUESTO" => new[]
+            {
+                new EtapaCicloInfo("1. Planeación", "Plan generado", "done", "#30d158"),
+                new EtapaCicloInfo("2. Aprobación", est == "POSPUESTO" ? "Pospuesta" : "Esperando firma", "current", "#ff9f0a"),
+                new EtapaCicloInfo("3. Worktree", "En espera", "", "#64748b"),
+                new EtapaCicloInfo("4. QA E2E", "En espera", "", "#64748b"),
+                new EtapaCicloInfo("5. Entrega", "En espera", "", "#64748b")
+            },
+            "RECHAZADO" => new[]
+            {
+                new EtapaCicloInfo("1. Planeación", "Plan generado", "done", "#30d158"),
+                new EtapaCicloInfo("2. Aprobación", "Descartada", "error", "#ff453a"),
+                new EtapaCicloInfo("3. Worktree", "Cancelado", "", "#64748b"),
+                new EtapaCicloInfo("4. QA E2E", "Cancelado", "", "#64748b"),
+                new EtapaCicloInfo("5. Entrega", "Cerrada", "", "#64748b")
+            },
+            "APROBADO_EN_COLA" => new[]
+            {
+                new EtapaCicloInfo("1. Planeación", "Completada", "done", "#30d158"),
+                new EtapaCicloInfo("2. Aprobación", "Autorizada", "done", "#30d158"),
+                new EtapaCicloInfo("3. Worktree", "En cola de turno", "current", "#5e5ce6"),
+                new EtapaCicloInfo("4. QA E2E", "Pendiente", "", "#64748b"),
+                new EtapaCicloInfo("5. Entrega", "Pendiente", "", "#64748b")
+            },
+            "PROGRAMANDO_WORKTREE" or "CORRIGIENDO_ERRORES" => new[]
+            {
+                new EtapaCicloInfo("1. Planeación", "Completada", "done", "#30d158"),
+                new EtapaCicloInfo("2. Aprobación", "Autorizada", "done", "#30d158"),
+                new EtapaCicloInfo("3. Worktree", est == "CORRIGIENDO_ERRORES" ? "Ajustando código" : "Programando", "current", "#0a84ff"),
+                new EtapaCicloInfo("4. QA E2E", est == "CORRIGIENDO_ERRORES" ? "Revisión activa" : "Siguiente paso", "", "#64748b"),
+                new EtapaCicloInfo("5. Entrega", "Pendiente", "", "#64748b")
+            },
+            "VALIDANDO_QA" => new[]
+            {
+                new EtapaCicloInfo("1. Planeación", "Completada", "done", "#30d158"),
+                new EtapaCicloInfo("2. Aprobación", "Autorizada", "done", "#30d158"),
+                new EtapaCicloInfo("3. Worktree", "Compilado 0 errores", "done", "#30d158"),
+                new EtapaCicloInfo("4. QA E2E", "Pruebas Playwright", "current", "#5e5ce6"),
+                new EtapaCicloInfo("5. Entrega", "Pendiente", "", "#64748b")
+            },
+            "ERROR_COMPILACION" => new[]
+            {
+                new EtapaCicloInfo("1. Planeación", "Completada", "done", "#30d158"),
+                new EtapaCicloInfo("2. Aprobación", "Autorizada", "done", "#30d158"),
+                new EtapaCicloInfo("3. Worktree", "Requiere atención", "error", "#ff453a"),
+                new EtapaCicloInfo("4. QA E2E", "Detenido", "error", "#ff453a"),
+                new EtapaCicloInfo("5. Entrega", "Pendiente", "", "#64748b")
+            },
+            _ => new[]
+            {
+                new EtapaCicloInfo("1. Planeación", "Completada", "done", "#30d158"),
+                new EtapaCicloInfo("2. Aprobación", "Autorizada", "done", "#30d158"),
+                new EtapaCicloInfo("3. Worktree", "Compilado limpio", "done", "#30d158"),
+                new EtapaCicloInfo("4. QA E2E", "Validado en verde", "done", "#30d158"),
+                new EtapaCicloInfo("5. Entrega", est == "ENTREGANDO_REPORTE" ? "Entregando" : "Finalizada", "done", "#30d158")
+            }
+        };
+    }
+
+    private static string ObtenerExtractoLimpio(OfiaPropuesta p)
+    {
+        var raw = !string.IsNullOrWhiteSpace(p.nvchResumenEjecucion) && p.vchEstatus is "ERROR_COMPILACION" or "COMPLETADO" or "COMPILADO_LISTO"
+            ? p.nvchResumenEjecucion
+            : p.nvchResumenEjecutivo;
+        var limpio = LimpiarEmojis(raw).Replace("\r", " ").Replace("\n", " ");
+        return string.IsNullOrWhiteSpace(limpio) ? "Sin descripción adicional." : limpio;
+    }
+
+    private static string FormatearCategoria(string? cat) => (cat ?? "").ToUpperInvariant() switch
+    {
+        "ORDEN_PATRON" => "Solicitud Directa",
+        "MEJORA_PRO" => "Mejora Arquitectónica",
+        "VULNERABILIDAD" => "Seguridad",
+        _ => string.IsNullOrWhiteSpace(cat) ? "General" : cat
+    };
+
+    private static string ObtenerInicialesAgente(OfiaAgenteEstado ag)
+    {
+        var cod = (ag.vchCodigoAgente ?? "").ToLowerInvariant();
+        if (cod.Contains("geoconecta")) return "GC";
+        if (cod.Contains("conectanegocios")) return "CN";
+        if (cod.Contains("conectalanding")) return "CL";
+        if (cod.Contains("santiago")) return "SI";
+        if (cod.Contains("qa")) return "QA";
+        if (cod.Contains("estratega")) return "EI";
+        if (cod.Contains("control")) return "CC";
+        if (cod.Contains("plantilla")) return "PL";
+        var limpio = LimpiarEmojis(ag.nvchRolCorto ?? ag.nvchNombreMostrar ?? "AG");
+        return limpio.Length >= 2 ? limpio[..2].ToUpperInvariant() : "AG";
+    }
+
+    private static string EstiloMonograma(string? hex)
+    {
+        var c = string.IsNullOrWhiteSpace(hex) ? "#0a84ff" : hex.Trim();
+        return $"background: linear-gradient(145deg, {c}38, {c}18); border: 1px solid {c}70;";
+    }
+
+    private string ResumenCortoBandeja(int ofi)
+    {
+        var porFirmar = PorFirmarOficina(ofi);
+        var errores = ConErrorOficina(ofi);
+        var total = PropuestasDeOficina(ofi).Count;
+        if (porFirmar > 0) return $"{porFirmar} por aprobar";
+        if (errores > 0) return $"{errores} con atención · {total}";
+        return $"{total}";
+    }
+
+    private string NombreCategoriaActual() =>
+        CategoriasCorreo.FirstOrDefault(c => c.Codigo == _categoriaBandeja)?.Nombre ?? "Todas las Tareas";
+
+    private void SeleccionarPropuestaEnLista(int idPropuesta)
+    {
+        _idPropuestaSeleccionada = idPropuesta;
+        _propuestasLeidas.Add(idPropuesta);
+        _lectorMovilAbierto = true;
+    }
+
+    private void SeleccionarCategoriaBandeja(string codigo)
+    {
+        _categoriaBandeja = codigo;
+        _idPropuestaSeleccionada = 0;
+        _lectorMovilAbierto = false;
+    }
+
+    private void CambiarOficinaBandeja(int ofi)
+    {
+        _filtroModalEscritorio = ofi;
+        _idPropuestaSeleccionada = 0;
+        _lectorMovilAbierto = false;
+    }
+
+    private void LimpiarFiltrosBandeja()
+    {
+        _busquedaBandeja = "";
+        _filtroProyectoBandeja = "";
+        _filtroAgenteBandeja = "";
+        _idPropuestaSeleccionada = 0;
+    }
+
+    private void AbrirBandejaEnCategoria(string categoria, int oficina)
+    {
+        _filtroModalEscritorio = oficina is 1 or 2 ? oficina : 0;
+        var props = PropuestasDeOficina(_filtroModalEscritorio);
+        _categoriaBandeja = ContarPorCategoria(props, categoria) > 0 ? categoria : "TODAS";
+        _idPropuestaSeleccionada = 0;
+        _lectorMovilAbierto = false;
+        _mostrarEscritorioPatron = true;
+    }
+
+    private void AbrirPropuestaEspecificaEnBandeja(int idPropuesta)
+    {
+        var p = Main.Snapshot.Propuestas.FirstOrDefault(x => x.iIdPropuesta == idPropuesta);
+        _filtroModalEscritorio = 0;
+        _categoriaBandeja = "TODAS";
+        _idPropuestaSeleccionada = idPropuesta;
+        if (p != null) _propuestasLeidas.Add(p.iIdPropuesta);
+        _lectorMovilAbierto = true;
+        _mostrarEscritorioPatron = true;
+    }
+
+    private async Task CopiarTextoAsync(string texto, string aviso)
+    {
+        var ok = await JS.InvokeAsync<bool>("ofiaCopyText", texto);
+        if (ok) Snackbar.Add(aviso, Severity.Info);
+    }
+
+    private async Task IrAlAgenteEnMapaAsync(OfiaPropuesta p)
+    {
+        _mostrarEscritorioPatron = false;
+        var ofi = p.iIdOficinaAutor > 0 ? p.iIdOficinaAutor : (p.iIdOficinaDestino > 0 ? p.iIdOficinaDestino : 1);
+        await SeguirMonito3DAsync($"{ofi}:{p.vchCodigoAgente}");
+    }
+
+    private async Task InspeccionarYEnfocarAgenteAsync(OfiaAgenteEstado ag)
+    {
+        _agenteSeleccionado = ag;
+        _mostrarInspectorAgente = true;
+        await SeguirMonito3DAsync(ag);
+    }
+
+    private async Task CambiarVistaPrincipalAsync(string nuevaVista)
+    {
+        if (_vistaPrincipal == nuevaVista) return;
+        if (nuevaVista != "MAPA")
+        {
+            try { await JS.InvokeVoidAsync($"{EngineName}.dispose"); } catch { }
+            _escenaLista = false;
+            _vistaPrincipal = nuevaVista;
+            StateHasChanged();
+            return;
+        }
+
+        _vistaPrincipal = "MAPA";
+        StateHasChanged();
+        await Task.Delay(60);
+        await InicializarMotorVisualConReintentoAsync();
+        await EmpujarEscenaAsync();
+    }
+
+    private static string LimpiarEmojis(string? texto)
+    {
+        if (string.IsNullOrWhiteSpace(texto)) return string.Empty;
+        var limpio = Regex.Replace(texto, @"[\uD800-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF]|\uFE0F", "");
+        return Regex.Replace(limpio, @" {2,}", " ").Trim();
+    }
 
     private bool OficinaViva(int id) =>
         Main.Snapshot.Oficinas.FirstOrDefault(o => o.iIdOficina == id)?.bEnPausa == false;
@@ -565,19 +1372,22 @@
             .ToList();
 
     private int PorFirmarOficina(int ofi) =>
-        Main.Snapshot.Propuestas.Count(p => (ofi == 0 || p.iIdOficinaDestino == ofi) && p.vchEstatus == "PENDIENTE_FIRMA_PATRON");
+        PropuestasDeOficina(ofi).Count(p => p.vchEstatus is "PENDIENTE_FIRMA_PATRON" or "POSPUESTO");
+
+    private int ConErrorOficina(int ofi) =>
+        PropuestasDeOficina(ofi).Count(p => p.vchEstatus == "ERROR_COMPILACION");
+
+    private int RequierenAtencionOficina(int ofi) =>
+        PorFirmarOficina(ofi) + ConErrorOficina(ofi);
+
+    private int OrdenesPlaneando(int ofi) =>
+        PropuestasDeOficina(ofi).Count(p => p.vchEstatus == "PLANEANDO");
 
     private int OrdenesEnEjecucion(int ofi) =>
-        Main.Snapshot.Propuestas.Count(p => (ofi == 0 || p.iIdOficinaDestino == ofi) && p.vchEstatus is "APROBADO_EN_COLA" or "PROGRAMANDO_WORKTREE" or "VALIDANDO_QA" or "CORRIGIENDO_ERRORES" or "ENTREGANDO_REPORTE");
-
-    private int OrdenesActivasOficina(int ofi) =>
-        Main.Snapshot.Propuestas.Count(p => (ofi == 0 || p.iIdOficinaDestino == ofi) && p.vchEstatus is "PLANEANDO" or "PENDIENTE_FIRMA_PATRON" or "APROBADO_EN_COLA" or "PROGRAMANDO_WORKTREE" or "VALIDANDO_QA" or "CORRIGIENDO_ERRORES" or "ENTREGANDO_REPORTE");
+        PropuestasDeOficina(ofi).Count(p => p.vchEstatus is "APROBADO_EN_COLA" or "PROGRAMANDO_WORKTREE" or "VALIDANDO_QA" or "CORRIGIENDO_ERRORES" or "ENTREGANDO_REPORTE");
 
     private int CompletadasOficina(int ofi) =>
-        Main.Snapshot.Propuestas.Count(p => (ofi == 0 || p.iIdOficinaDestino == ofi) && p.vchEstatus is "COMPLETADO" or "COMPILADO_LISTO" or "APLICADO_MERGE");
-
-    private int ContarPlaneando(int ofi) =>
-        Main.Snapshot.Agentes.Count(a => (ofi == 0 || a.iIdOficina == ofi) && ResolverEstadoVisual(a).Zona3D == "SALA_JUNTAS");
+        PropuestasDeOficina(ofi).Count(p => p.vchEstatus is "COMPLETADO" or "COMPILADO_LISTO" or "APLICADO_MERGE");
 
     private int ContarProgramando(int ofi) =>
         Main.Snapshot.Agentes.Count(a => (ofi == 0 || a.iIdOficina == ofi) && ResolverEstadoVisual(a).Zona3D == "CUBICULO");
@@ -599,9 +1409,9 @@
         var ofiPlaneando = Main.Snapshot.Propuestas.Any(p => p.iIdOficinaAutor == ag.iIdOficina && p.vchEstatus == "PLANEANDO");
         if (pPlan != null || (ag.vchCodigoAgente == "agente-estratega-ia" && ofiPlaneando) || ag.vchZonaActual == "SALA_JUNTAS")
         {
-            return new(true, "CON ESTRATEGA (PLANEANDO)", "Sala de Juntas", "SALA_JUNTAS",
-                "#38BDF8", "rgba(2,132,199,0.28)", "#E0F2FE",
-                pPlan != null ? $"{pPlan.vchFolio}: {pPlan.nvchTitulo}" : "Diseñando Plan Maestro");
+            return new(true, "En Planeación", "Sala Común", "SALA_JUNTAS",
+                "#32ade6", "rgba(50,173,230,0.18)", "#bae6fd",
+                pPlan != null ? $"{pPlan.vchFolio} · {pPlan.nvchTitulo}" : "Estructurando Plan Maestro");
         }
 
         var pQa = propsAgente.FirstOrDefault(p => p.vchEstatus == "VALIDANDO_QA");
@@ -609,78 +1419,75 @@
         if (pQa != null || (ag.vchCodigoAgente == "agente-qa-e2e" && ofiEnQa) || ag.vchZonaActual == "ZONA_QA")
         {
             var folioQa = pQa ?? Main.Snapshot.Propuestas.FirstOrDefault(p => p.iIdOficinaAutor == ag.iIdOficina && p.vchEstatus == "VALIDANDO_QA");
-            return new(true, "VALIDANDO CON QA", "Estación Inspector QA", "ZONA_QA",
-                "#F87171", "rgba(239,68,68,0.26)", "#FEE2E2",
-                folioQa != null ? $"{folioQa.vchFolio}: Pruebas E2E" : "Ejecutando pruebas E2E");
+            return new(true, "Validación QA", "Estación QA", "ZONA_QA",
+                "#5e5ce6", "rgba(94,92,230,0.22)", "#e0e7ff",
+                folioQa != null ? $"{folioQa.vchFolio} · Pruebas Playwright" : "Ejecutando escenario E2E");
         }
 
         var pFix = propsAgente.FirstOrDefault(p => p.vchEstatus == "CORRIGIENDO_ERRORES");
         if (pFix != null)
         {
-            return new(true, "CORRIGIENDO QA", "Su Escritorio (Worktree)", "CUBICULO",
-                "#FB923C", "rgba(234,88,12,0.28)", "#FFEDD5",
-                $"{pFix.vchFolio}: {pFix.nvchTitulo}");
+            return new(true, "Ajustando QA", "Estación de Trabajo", "CUBICULO",
+                "#ff9f0a", "rgba(255,159,10,0.20)", "#fef3c7",
+                $"{pFix.vchFolio} · {pFix.nvchTitulo}");
         }
 
         var pProg = propsAgente.FirstOrDefault(p => p.vchEstatus is "APROBADO_EN_COLA" or "PROGRAMANDO_WORKTREE");
         if (pProg != null)
         {
-            var badge = pProg.vchEstatus == "APROBADO_EN_COLA" ? "EN COLA WORKTREE" : "PROGRAMANDO";
-            return new(true, badge, "Su Escritorio (Worktree)", "CUBICULO",
-                "#34D399", "rgba(5,150,105,0.28)", "#D1FAE5",
-                $"{pProg.vchFolio}: {pProg.nvchTitulo}");
+            var badge = pProg.vchEstatus == "APROBADO_EN_COLA" ? "En Cola" : "Programando";
+            return new(true, badge, "Estación de Trabajo", "CUBICULO",
+                "#0a84ff", "rgba(10,132,255,0.20)", "#dbeafe",
+                $"{pProg.vchFolio} · {pProg.nvchTitulo}");
         }
 
         var pFirma = propsAgente.FirstOrDefault(p => p.vchEstatus is "PENDIENTE_FIRMA_PATRON" or "ENTREGANDO_REPORTE");
         if (pFirma != null || ag.vchZonaActual == "OFICINA_PATRON")
         {
             var dueno = (pFirma?.iIdOficinaDestino ?? ag.iIdOficina) == 1 ? "Alan" : "Magdaleno";
-            var badge = pFirma?.vchEstatus == "ENTREGANDO_REPORTE"
-                ? "ENTREGANDO TERMINADO"
-                : (dueno == "Magdaleno" ? "ESPERANDO TU FIRMA" : "POR FIRMAR (ALAN)");
-            return new(true, badge, $"Oficina de {dueno}", "OFICINA_PATRON",
-                "#FBBF24", "rgba(217,119,6,0.28)", "#FEF3C7",
-                pFirma != null ? $"{pFirma.vchFolio}: {pFirma.nvchTitulo}" : "");
+            var badge = pFirma?.vchEstatus == "ENTREGANDO_REPORTE" ? "Entregando" : "Por Aprobar";
+            return new(true, badge, $"Dirección {dueno}", "OFICINA_PATRON",
+                "#ff9f0a", "rgba(255,159,10,0.20)", "#fef3c7",
+                pFirma != null ? $"{pFirma.vchFolio} · {pFirma.nvchTitulo}" : "");
         }
 
-        return new(false, "DESOCUPADO", "Sala Gamer", "SALA_VIDEOJUEGOS",
-            "#E879F9", "rgba(162,28,175,0.22)", "#FAE8FF", "");
+        return new(false, "Disponible", "Sala Recreativa", "SALA_VIDEOJUEGOS",
+            "rgba(148,163,184,0.45)", "rgba(255,255,255,0.06)", "#cbd5e1", "");
     }
 
     private static string EtiquetaEstatusPropuesta(string est) => est switch
     {
-        "PLANEANDO" => "🤝 PLANEANDO EN SALA DE JUNTAS",
-        "PENDIENTE_FIRMA_PATRON" => "📂 ESPERANDO FIRMA DEL PATRÓN",
-        "APROBADO_EN_COLA" => "⏳ APROBADA EN COLA",
-        "PROGRAMANDO_WORKTREE" => "💻 PROGRAMANDO EN WORKTREE",
-        "VALIDANDO_QA" => "🧪 VALIDANDO CON INSPECTOR QA",
-        "CORRIGIENDO_ERRORES" => "🔧 CORRIGIENDO HALLAZGOS QA",
-        "ENTREGANDO_REPORTE" => "📨 ENTREGANDO REPORTE FINAL",
-        "COMPLETADO" or "COMPILADO_LISTO" => "✅ COMPLETADO Y VALIDADO POR QA",
-        "RECHAZADO" => "❌ RECHAZADO",
-        "POSPUESTO" => "⏸️ POSPUESTO",
-        "ERROR_COMPILACION" => "⚠️ REQUIERE REVISIÓN",
+        "PLANEANDO" => "En Planeación",
+        "PENDIENTE_FIRMA_PATRON" => "Por Aprobar",
+        "APROBADO_EN_COLA" => "Pendiente en Cola",
+        "PROGRAMANDO_WORKTREE" => "Programando",
+        "VALIDANDO_QA" => "Validando QA",
+        "CORRIGIENDO_ERRORES" => "Ajustando QA",
+        "ENTREGANDO_REPORTE" => "Entregando",
+        "COMPLETADO" or "COMPILADO_LISTO" or "APLICADO_MERGE" => "Completada",
+        "RECHAZADO" => "Rechazada",
+        "POSPUESTO" => "Pospuesta",
+        "ERROR_COMPILACION" => "Con Atención",
         _ => est
     };
 
-    private static string EstiloChipEstatusPropuesta(string est) => est switch
+    private static string ColorDotEstatus(string est) => est switch
     {
-        "PLANEANDO" => "background:#0284C7; color:#fff; font-weight:800;",
-        "PENDIENTE_FIRMA_PATRON" => "background:#D97706; color:#fff; font-weight:800;",
-        "APROBADO_EN_COLA" or "PROGRAMANDO_WORKTREE" => "background:#059669; color:#fff; font-weight:800;",
-        "VALIDANDO_QA" => "background:#DC2626; color:#fff; font-weight:800;",
-        "CORRIGIENDO_ERRORES" => "background:#EA580C; color:#fff; font-weight:800;",
-        "COMPLETADO" or "COMPILADO_LISTO" or "ENTREGANDO_REPORTE" => "background:#16A34A; color:#fff; font-weight:800;",
-        _ => "background:#334155; color:#fff; font-weight:700;"
+        "PLANEANDO" => "#32ade6",
+        "PENDIENTE_FIRMA_PATRON" or "POSPUESTO" => "#ff9f0a",
+        "APROBADO_EN_COLA" => "#5e5ce6",
+        "PROGRAMANDO_WORKTREE" => "#0a84ff",
+        "VALIDANDO_QA" => "#5e5ce6",
+        "CORRIGIENDO_ERRORES" => "#fb923c",
+        "COMPLETADO" or "COMPILADO_LISTO" or "ENTREGANDO_REPORTE" or "APLICADO_MERGE" => "#30d158",
+        "ERROR_COMPILACION" => "#ff453a",
+        _ => "#94a3b8"
     };
 
-    private List<OfiaAgenteEstado> AgentesDisponiblesOrden(int iIdOficina)
-    {
-        var lista = Main.Snapshot.Agentes
+    private List<OfiaAgenteEstado> AgentesDisponiblesOrden(int iIdOficina) =>
+        Main.Snapshot.Agentes
             .Where(a => a.iIdOficina == iIdOficina && a.vchCodigoAgente != "agente-estratega-ia")
             .ToList();
-        return lista;
-    }
 
     private void CambiarOficinaModalOrden(int nuevaOficina)
     {
@@ -693,13 +1500,22 @@
 
     private void AbrirEscritorioPatron(int oficina)
     {
-        _filtroModalEscritorio = oficina is 1 or 2 ? oficina : 2;
+        _filtroModalEscritorio = oficina is 1 or 2 ? oficina : 0;
+        var props = PropuestasDeOficina(_filtroModalEscritorio);
+        // Si hay firmas pendientes abre en Por Aprobar; de lo contrario abre Todas las Tareas para ver todos los casos (ej. Magdaleno)
+        _categoriaBandeja = props.Any(p => p.vchEstatus is "PENDIENTE_FIRMA_PATRON" or "POSPUESTO") ? "POR_APROBAR" : "TODAS";
+        _idPropuestaSeleccionada = 0;
+        _lectorMovilAbierto = false;
         _mostrarEscritorioPatron = true;
     }
 
     private async Task CambiarFiltroOficinaAsync(int filtro)
     {
         _filtroOficina = filtro;
+        _filtroModalEscritorio = filtro;
+        if (_vistaPrincipal != "MAPA")
+            return;
+
         if (filtro == 2) await EnfocarZona3DAsync("ALA_MAG");
         else if (filtro == 1) await EnfocarZona3DAsync("ALA_ALAN");
         else await EnfocarZona3DAsync("OVERVIEW");
@@ -707,9 +1523,14 @@
 
     protected override async Task OnInitializedAsync()
     {
-        try { await Main.PostGetEstadoAsync(); }
-        catch { }
         _ = ConectarSignalRAsync();
+        try
+        {
+            await Main.PostGetEstadoAsync();
+            await EmpujarEscenaAsync();
+            StateHasChanged();
+        }
+        catch { }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -717,14 +1538,17 @@
         if (firstRender)
         {
             _dotNetRef = DotNetObjectReference.Create(this);
-            await InicializarMotorVisualConReintentoAsync();
-            await EmpujarEscenaAsync();
+            if (_vistaPrincipal == "MAPA")
+            {
+                await InicializarMotorVisualConReintentoAsync();
+                await EmpujarEscenaAsync();
+            }
         }
     }
 
     private async Task EmpujarEscenaAsync()
     {
-        if (!_escenaLista) return;
+        if (!_escenaLista || _vistaPrincipal != "MAPA") return;
         try { await JS.InvokeVoidAsync($"{EngineName}.updateState", Main.Snapshot); } catch { }
     }
 
@@ -754,25 +1578,28 @@
         StateHasChanged();
         await Task.Delay(60);
         await InicializarMotorVisualConReintentoAsync();
+        await EmpujarEscenaAsync();
     }
 
     private async Task AlternarCaminarConPatronAsync()
     {
+        if (_vistaPrincipal != "MAPA") await CambiarVistaPrincipalAsync("MAPA");
         if (!_modo3D) await AlternarModo3D2DAsync();
         _caminandoConPatron = await JS.InvokeAsync<bool>("oficina3DEngine.toggleWalkBossMode");
         if (_caminandoConPatron)
-            Snackbar.Add("🕹️ ¡Modo Patrón activo! Haz clic en cualquier parte del piso o usa WASD para caminar con tu monito.", Severity.Success);
+            Snackbar.Add("Modo recorrido activo. Haz clic sobre el piso o utiliza las teclas WASD.", Severity.Info);
     }
 
     private async Task MoverCamaraPasoAsync(double dx, double dz)
     {
-        if (_modo3D)
+        if (_modo3D && _vistaPrincipal == "MAPA")
             await JS.InvokeVoidAsync("oficina3DEngine.panStep", dx, dz);
     }
 
     private async Task EnfocarZona3DAsync(string zoneId)
     {
         _caminandoConPatron = false;
+        if (_vistaPrincipal != "MAPA") await CambiarVistaPrincipalAsync("MAPA");
         if (!_modo3D) await AlternarModo3D2DAsync();
         await JS.InvokeVoidAsync("oficina3DEngine.focusZone", zoneId);
     }
@@ -782,25 +1609,26 @@
     private async Task SeguirMonito3DAsync(string codigoAgente)
     {
         _caminandoConPatron = false;
+        if (_vistaPrincipal != "MAPA") await CambiarVistaPrincipalAsync("MAPA");
         if (!_modo3D) await AlternarModo3D2DAsync();
         await JS.InvokeVoidAsync("oficina3DEngine.focusAgent", codigoAgente);
     }
 
     private async Task PasoZoom3DAsync(double factor)
     {
-        if (_modo3D)
+        if (_modo3D && _vistaPrincipal == "MAPA")
             await JS.InvokeVoidAsync("oficina3DEngine.zoomStep", factor);
     }
 
     private async Task AlternarIluminacion3DAsync()
     {
-        if (_modo3D)
+        if (_modo3D && _vistaPrincipal == "MAPA")
             _luzDia = await JS.InvokeAsync<bool>("oficina3DEngine.toggleLightingTheme");
     }
 
-    private void AbrirModalOrdenPatron(string codigoAgente = "agente-conectacontrol", int iIdOficina = 2)
+    private void AbrirModalOrdenPatron(string codigoAgente = "agente-conectacontrol", int iIdOficina = 1)
     {
-        var oficina = iIdOficina == 1 ? 1 : 2;
+        var oficina = iIdOficina == 2 ? 2 : 1;
         var disp = AgentesDisponiblesOrden(oficina);
         var elegido = disp.Any(x => x.vchCodigoAgente == codigoAgente)
             ? codigoAgente
@@ -820,16 +1648,21 @@
     {
         if (string.IsNullOrWhiteSpace(_ordenForm.nvchInstruccion))
         {
-            Snackbar.Add("Escribe la instrucción para el agente, Patrón.", Severity.Warning);
+            Snackbar.Add("Describe la solicitud para el agente.", Severity.Warning);
             return;
         }
 
         var agTarget = $"{_ordenForm.iIdOficina}:{_ordenForm.vchCodigoAgente}";
         var res = await Main.PostAsignarOrdenPatronAsync(_ordenForm);
         _mostrarModalOrden = false;
-        await EnfocarZona3DAsync("SALA_JUNTAS");
-        await SeguirMonito3DAsync(agTarget);
-        Snackbar.Add(res.vchMessage, Severity.Success);
+        await Main.PostGetEstadoAsync();
+        if (_vistaPrincipal == "MAPA")
+        {
+            await EmpujarEscenaAsync();
+            await EnfocarZona3DAsync("SALA_JUNTAS");
+            await SeguirMonito3DAsync(agTarget);
+        }
+        Snackbar.Add(LimpiarEmojis(res.vchMessage), Severity.Success);
     }
 
     private async Task ConectarSignalRAsync()
@@ -846,21 +1679,27 @@
             {
                 _agenteSeleccionado = snap.Agentes.FirstOrDefault(x => x.vchCodigoAgente == _agenteSeleccionado.vchCodigoAgente && x.iIdOficina == _agenteSeleccionado.iIdOficina) ?? _agenteSeleccionado;
             }
-            if (_escenaLista)
+            if (_escenaLista && _vistaPrincipal == "MAPA")
             {
                 await JS.InvokeVoidAsync($"{EngineName}.updateState", snap);
             }
             await InvokeAsync(StateHasChanged);
         });
 
-        _hubConnection.Reconnected += _ => { _hubConectado = true; return InvokeAsync(StateHasChanged); };
+        _hubConnection.Reconnected += async _ =>
+        {
+            _hubConectado = true;
+            try { if (_hubConnection != null) await _hubConnection.InvokeAsync("SuscribirOficina"); } catch { }
+            await InvokeAsync(StateHasChanged);
+        };
         _hubConnection.Closed += _ => { _hubConectado = false; return InvokeAsync(StateHasChanged); };
 
         try
         {
             await _hubConnection.StartAsync();
-            await _hubConnection.InvokeAsync("SuscribirOficina");
             _hubConectado = true;
+            await _hubConnection.InvokeAsync("SuscribirOficina");
+            await InvokeAsync(StateHasChanged);
         }
         catch
         {
@@ -903,15 +1742,15 @@
     private async Task ForzarRondaGlobalAsync()
     {
         var res = await Main.PostForzarPatrullaAsync();
-        Snackbar.Add(res.vchMessage, Severity.Success);
+        Snackbar.Add(LimpiarEmojis(res.vchMessage), Severity.Info);
     }
 
     private async Task ForzarAgenteIndividualAsync(string codigo)
     {
         _mostrarInspectorAgente = false;
-        var res = await Main.PostForzarPatrullaAsync(codigo);
-        await SeguirMonito3DAsync($"{_agenteSeleccionado?.iIdOficina ?? 2}:{codigo}");
-        Snackbar.Add($"¡Orden enviada a {codigo}! La cámara seguirá sus pasos en 3D.", Severity.Info);
+        await Main.PostForzarPatrullaAsync(codigo);
+        await SeguirMonito3DAsync($"{_agenteSeleccionado?.iIdOficina ?? 1}:{codigo}");
+        Snackbar.Add($"Inspección solicitada para {codigo}.", Severity.Info);
     }
 
     private async Task CambiarAutonomiaAgenteAsync(bool activo)
@@ -930,7 +1769,7 @@
             bAutonomoActivo = _agenteSeleccionado.bAutonomoActivo,
             iMinutosIntervaloPatrulla = _agenteSeleccionado.iMinutosIntervaloPatrulla
         });
-        Snackbar.Add(res.vchMessage, Severity.Success);
+        Snackbar.Add(LimpiarEmojis(res.vchMessage), Severity.Success);
     }
 
     private void AbrirModalConfiguracion()
@@ -951,7 +1790,7 @@
     {
         var res = await Main.PostSaveConfiguracionAsync(_cfgForm);
         _mostrarConfigModal = false;
-        Snackbar.Add(res.vchMessage, Severity.Success);
+        Snackbar.Add(LimpiarEmojis(res.vchMessage), Severity.Success);
     }
 
     private async Task FirmarPropuestaAsync(int idPropuesta, string decision)
@@ -959,12 +1798,13 @@
         var res = await Main.PostSaveDecisionPatronAsync(new DtoSaveDecisionPatron
         {
             iIdPropuesta = idPropuesta,
-            vchDecision = decision
+            vchDecision = decision,
+            nvchNotaPatron = _notaDecisionBandeja
         });
+        _notaDecisionBandeja = "";
         await Main.PostGetEstadoAsync();
-        if (_escenaLista)
-            await JS.InvokeVoidAsync($"{EngineName}.updateState", Main.Snapshot);
-        Snackbar.Add(res.vchMessage, Severity.Success);
+        await EmpujarEscenaAsync();
+        Snackbar.Add(LimpiarEmojis(res.vchMessage), Severity.Success);
     }
 
     public async ValueTask DisposeAsync()
