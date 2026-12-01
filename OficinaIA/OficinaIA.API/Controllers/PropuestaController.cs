@@ -50,6 +50,49 @@ namespace OficinaIA.API.Controllers
         }
 
         /// <summary>
+        /// Obtiene el historial completo de versiones (v1, v2, v3...) del Plan Maestro de una solicitud.
+        /// </summary>
+        [HttpPost("PostGetVersionesPlan")]
+        public async Task<IActionResult> PostGetVersionesPlan([FromBody] DtoGetVersionesPlan postModel)
+        {
+            var result = await _domain.GetVersionesPlanAsync(postModel);
+            return result.IsSuccess ? Ok(result) : BadRequest(result);
+        }
+
+        /// <summary>
+        /// Solicita una nueva versión refinada (vN -> vN+1) del Plan Maestro con cambios de Dirección,
+        /// conservando las versiones anteriores como históricas inactivas (bActivo = 0).
+        /// </summary>
+        [HttpPost("PostSolicitarIteracionPlan")]
+        public async Task<IActionResult> PostSolicitarIteracionPlan([FromBody] DtoSolicitarIteracionPlan postModel)
+        {
+            var result = await _domain.SolicitarIteracionPlanAsync(postModel);
+            return result.IsSuccess ? Ok(result) : BadRequest(result);
+        }
+
+        /// <summary>
+        /// Establece una versión específica del Plan Maestro como versión activa (bActivo = 1) y deshabilita las demás.
+        /// </summary>
+        [HttpPost("PostActivarVersionPlan")]
+        public async Task<IActionResult> PostActivarVersionPlan([FromBody] DtoActivarVersionPlan postModel)
+        {
+            var result = await _domain.ActivarVersionPlanAsync(postModel);
+            return result.IsSuccess ? Ok(result) : BadRequest(result);
+        }
+
+        /// <summary>
+        /// Registra el resultado de las pruebas reales de Dirección:
+        /// - bAprobarCierre = true: Cierra definitivamente el caso (COMPLETADO) y libera al agente a la Sala Recreativa.
+        /// - bAprobarCierre = false: Devuelve el caso al agente (CORRIGIENDO_ERRORES) con el error SQL/compilación/UX encontrado.
+        /// </summary>
+        [HttpPost("PostResolverPruebasPatron")]
+        public async Task<IActionResult> PostResolverPruebasPatron([FromBody] DtoResolverPruebasPatron postModel)
+        {
+            var result = await _domain.ResolverPruebasPatronAsync(postModel);
+            return result.IsSuccess ? Ok(result) : BadRequest(result);
+        }
+
+        /// <summary>
         /// Reclamo atómico de tareas aprobadas desde el Puente Local de la PC de Alan cuando OficinaIA corre en Azure.
         /// </summary>
         [HttpPost("PostReclamarTrabajoBridge")]

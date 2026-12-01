@@ -97,4 +97,34 @@ namespace OficinaIA.Share.DtoModels.OficinaModulo
         public bool bCompilacionExitosa { get; set; }
         public string nvchResumenEjecucion { get; set; } = string.Empty;
     }
+
+    public class DtoGetVersionesPlan
+    {
+        public int iIdPropuesta { get; set; }
+    }
+
+    public class DtoSolicitarIteracionPlan
+    {
+        public int iIdPropuesta { get; set; }
+        public int? iVersionBase { get; set; }
+        public int iIdOficinaSolicitante { get; set; }
+        public string nvchInstruccionCambio { get; set; } = string.Empty;
+        public string vchTokenPlano { get; set; } = string.Empty;
+    }
+
+    public class DtoActivarVersionPlan
+    {
+        public int iIdPropuesta { get; set; }
+        public int iNumeroVersion { get; set; }
+        public string vchTokenPlano { get; set; } = string.Empty;
+    }
+
+    public class DtoResolverPruebasPatron
+    {
+        public int iIdPropuesta { get; set; }
+        public bool bAprobarCierre { get; set; }
+        public string vchTipoIncidencia { get; set; } = "SQL";
+        public string nvchDetalleIncidencia { get; set; } = string.Empty;
+        public string vchTokenPlano { get; set; } = string.Empty;
+    }
 }

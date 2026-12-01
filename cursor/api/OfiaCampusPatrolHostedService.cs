@@ -23,18 +23,186 @@ namespace OficinaIA.API.Services
             if (int.TryParse(raw, out var id) && id is 1 or 2)
                 return id;
 
+            var runtime = (config["OficinaIA:RuntimeLocal"] ?? Environment.GetEnvironmentVariable("OFIA_RUNTIME") ?? "").Trim().ToLowerInvariant();
+            if (runtime is "antigravity" or "agy") return 1;
+            if (runtime is "cursor") return 2;
+
+            var hostLocal = Environment.MachineName;
+            if (!string.IsNullOrWhiteSpace(hostLocal))
+            {
+                if (string.Equals(hostLocal, config["OficinaIA:HostOficina1"], StringComparison.OrdinalIgnoreCase)) return 1;
+                if (string.Equals(hostLocal, config["OficinaIA:HostOficina2"], StringComparison.OrdinalIgnoreCase)) return 2;
+            }
+
             var agente = Directory.Exists(@"C:\AgenteConecta");
             var proyectos = Directory.Exists(@"D:\Proyectos");
-            if (agente && !proyectos) return 2;
             if (proyectos && !agente) return 1;
-            return agente ? 2 : 1;
+            if (agente && !proyectos) return 2;
+
+            var tieneAgy = BuscarAgyCli() != null && Directory.Exists(@"D:\Proyectos\agentes");
+            var tieneCursor = BuscarCursorCli() != null && (Directory.Exists(@"C:\ReposGithub") || Directory.Exists(@"C:\AgenteConecta"));
+            if (tieneAgy && !tieneCursor) return 1;
+            if (tieneCursor && !tieneAgy) return 2;
+
+            return proyectos ? 1 : 2;
         }
 
         public static string Raiz(int id) => id == 2 ? @"C:\AgenteConecta" : @"D:\Proyectos";
 
-        public static string Planes(int id) => id == 2
-            ? @"C:\AgenteConecta\AgentesConecta\AgentesConecta\agentes\planes"
-            : @"D:\Proyectos\agentes\planes";
+        public static string Planes(int id)
+        {
+            var cands = id == 2
+                ? new[]
+                {
+                    @"C:\AgenteConecta\AgentesConecta\AgentesConecta\agentes\planes",
+                    @"C:\AgenteConecta\agentes\planes",
+                    @"D:\Proyectos\agentes\planes"
+                }
+                : new[]
+                {
+                    @"D:\Proyectos\agentes\planes",
+                    @"C:\AgenteConecta\AgentesConecta\AgentesConecta\agentes\planes"
+                };
+            return cands.FirstOrDefault(Directory.Exists) ?? cands[0];
+        }
+
+        public static string ScriptsSql(int id)
+        {
+            var cands = id == 2
+                ? new[]
+                {
+                    @"C:\AgenteConecta\AgentesConecta\AgentesConecta\agentes\scripts-sql-pendientes",
+                    @"C:\AgenteConecta\agentes\scripts-sql-pendientes",
+                    @"D:\Proyectos\agentes\scripts-sql-pendientes"
+                }
+                : new[]
+                {
+                    @"D:\Proyectos\agentes\scripts-sql-pendientes",
+                    @"C:\AgenteConecta\AgentesConecta\AgentesConecta\agentes\scripts-sql-pendientes"
+                };
+            return cands.FirstOrDefault(Directory.Exists) ?? cands[0];
+        }
+
+        public static string Plugin(int id)
+        {
+            var cands = id == 2
+                ? new[]
+                {
+                    @"C:\AgenteConecta\AgentesConecta\AgentesConecta\agentes\plugins\ecosistema-engrama",
+                    @"C:\AgenteConecta\agentes\plugins\ecosistema-engrama",
+                    @"D:\Proyectos\agentes\plugins\ecosistema-engrama"
+                }
+                : new[]
+                {
+                    @"D:\Proyectos\agentes\plugins\ecosistema-engrama",
+                    @"C:\AgenteConecta\AgentesConecta\AgentesConecta\agentes\plugins\ecosistema-engrama"
+                };
+            return cands.FirstOrDefault(Directory.Exists) ?? cands[0];
+        }
+
+        public static string? Herramienta(int id, string scriptName)
+        {
+            var dirs = id == 2
+                ? new[]
+                {
+                    @"C:\AgenteConecta\AgentesConecta\AgentesConecta\agentes\herramientas",
+                    @"C:\AgenteConecta\agentes\herramientas",
+                    @"D:\Proyectos\agentes\herramientas"
+                }
+                : new[]
+                {
+                    @"D:\Proyectos\agentes\herramientas",
+                    @"C:\AgenteConecta\AgentesConecta\AgentesConecta\agentes\herramientas",
+                    @"C:\AgenteConecta\agentes\herramientas"
+                };
+            foreach (var d in dirs)
+            {
+                var p = Path.Combine(d, scriptName);
+                if (File.Exists(p)) return p;
+            }
+            return null;
+        }
+
+        public static bool EsRutaBloqueada(string ruta, int oficina)
+        {
+            if (string.IsNullOrWhiteSpace(ruta)) return true;
+            var full = Path.GetFullPath(ruta);
+            if (full.IndexOf(@"\OficinaIA\", StringComparison.OrdinalIgnoreCase) >= 0
+                || full.EndsWith(@"\OficinaIA", StringComparison.OrdinalIgnoreCase)
+                || full.IndexOf(@"\Oficina-IA-Conecta", StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+
+            // GeoConecta pertenece a Oficina 1 (Alan); en Oficina 2 (Magdaleno) es solo lectura / bloqueado para escritura
+            if (oficina == 2 && full.IndexOf("GeoConecta", StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+
+            if (oficina == 2)
+            {
+                if (full.StartsWith(@"D:\Proyectos", StringComparison.OrdinalIgnoreCase))
+                    return true;
+                var permitidaMag = full.StartsWith(@"C:\AgenteConecta", StringComparison.OrdinalIgnoreCase)
+                    || full.StartsWith(@"C:\ReposGithub", StringComparison.OrdinalIgnoreCase);
+                return !permitidaMag;
+            }
+
+            return full.StartsWith(@"C:\AgenteConecta", StringComparison.OrdinalIgnoreCase)
+                || full.StartsWith(@"C:\ReposGithub", StringComparison.OrdinalIgnoreCase)
+                || !full.StartsWith(@"D:\Proyectos", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static string? BuscarAgyCli()
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            foreach (var cand in new[]
+            {
+                Path.Combine(home, ".gemini", "bin", "agy.exe"),
+                Path.Combine(localApp, "agy", "bin", "agy.exe")
+            })
+            {
+                if (File.Exists(cand)) return cand;
+            }
+            var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+            foreach (var dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                foreach (var n in new[] { "agy.exe", "agy.cmd", "agy" })
+                {
+                    var cand = Path.Combine(dir.Trim(), n);
+                    if (File.Exists(cand)) return cand;
+                }
+            }
+            return null;
+        }
+
+        public static string? BuscarCursorCli()
+        {
+            var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+            foreach (var dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                foreach (var n in new[] { "cursor-agent.cmd", "cursor-agent.exe", "cursor-agent.ps1", "agent.exe" })
+                {
+                    var cand = Path.Combine(dir.Trim(), n);
+                    if (File.Exists(cand)) return cand;
+                }
+            }
+            var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            foreach (var cand in new[]
+            {
+                Path.Combine(localApp, "Programs", "cursor", "resources", "app", "bin", "cursor-agent.cmd"),
+                Path.Combine(localApp, "cursor-agent", "cursor-agent.exe")
+            })
+            {
+                if (File.Exists(cand)) return cand;
+            }
+            var roaming = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "Cursor", "User", "globalStorage", "anysphere.cursor-agent-worker", "agent-cli", ".local", "share", "cursor-agent", "versions");
+            if (Directory.Exists(roaming))
+            {
+                var ps1 = Directory.EnumerateFiles(roaming, "cursor-agent.ps1", SearchOption.AllDirectories).OrderByDescending(x => x).FirstOrDefault();
+                if (ps1 != null) return ps1;
+            }
+            return null;
+        }
     }
 
     /// <summary>
@@ -135,7 +303,7 @@ namespace OficinaIA.API.Services
 
             using var scope = _scopeFactory.CreateScope();
             var email = scope.ServiceProvider.GetRequiredService<BossSmtpNotificationService>();
-            var url = _config["OficinaIA:UrlPublica"] ?? "http://localhost:5180";
+            var url = _store.ResolverUrlPublica(_config, oficina);
             var enviado = false;
             foreach (var correo in correos)
             {
@@ -156,37 +324,6 @@ namespace OficinaIA.API.Services
 
             if (enviado)
                 await _store.MarcarCorreoEnviadoAsync(prop.iIdPropuesta);
-        }
-
-        private async Task DispararRunnerAlanAsync(CancellationToken ct)
-        {
-            var id = _store.PeekReclamo(1);
-            if (id <= 0) return;
-            if (!await _store.TryReclamarSqlAsync(1, id)) return;
-            var claim = _store.Reclamar(1) ?? _store.PropuestaPorId(id);
-            if (claim == null) return;
-
-            var runner = new[]
-            {
-                @"D:\Proyectos\agentes\herramientas\ejecutar_orden_agy.py",
-                @"C:\AgenteConecta\AgentesConecta\AgentesConecta\agentes\herramientas\ejecutar_orden_agy.py"
-            }.FirstOrDefault(File.Exists);
-            if (runner == null)
-            {
-                _log.LogWarning("No está ejecutar_orden_agy.py. El folio {Folio} quedó en PROGRAMANDO_WORKTREE.", claim.vchFolio);
-                return;
-            }
-
-            var plan = Path.Combine(Path.GetTempPath(), $"plan_{claim.vchFolio}.md");
-            await File.WriteAllTextAsync(plan, claim.nvchPlanMaestroMarkdown ?? "", ct);
-            var secreto = _config["OficinaIA:BridgeSharedSecret"] ?? "";
-            var args = $"\"{runner}\" --propuesta-id {claim.iIdPropuesta} --folio \"{claim.vchFolio}\" --agente \"{claim.vchCodigoAgente}\" --proyecto \"{claim.nvchProyecto}\" --titulo \"{(claim.nvchTitulo ?? "").Replace("\"", "'")}\" --plan-file \"{plan}\" --nota-patron \"{(claim.nvchNotaPatron ?? "").Replace("\"", "'")}\" --api-url \"http://localhost:5180\" --bridge-secret \"{secreto}\" --cli agy";
-            Process.Start(new ProcessStartInfo("python", args)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true
-            });
-            _log.LogInformation("Runner de la oficina 1 lanzado para {Folio}.", claim.vchFolio);
         }
 
         private async Task<Hallazgo?> BuscarHallazgoAsync(int oficina)
@@ -212,10 +349,16 @@ namespace OficinaIA.API.Services
         {
             if (oficina == 2)
             {
-                var conecta = @"C:\AgenteConecta\Conecta";
-                if (Directory.Exists(conecta))
+                foreach (var baseDir in new[]
                 {
-                    foreach (var dir in Directory.GetDirectories(conecta))
+                    @"C:\ReposGithub\ConectaSoftware",
+                    @"C:\ReposGithub\Santiago",
+                    @"C:\ReposGithub\Templates",
+                    @"C:\AgenteConecta\Conecta"
+                })
+                {
+                    if (!Directory.Exists(baseDir)) continue;
+                    foreach (var dir in Directory.GetDirectories(baseDir))
                     {
                         var nombre = Path.GetFileName(dir);
                         if (nombre.Contains("Geo", StringComparison.OrdinalIgnoreCase)) continue;

@@ -16,6 +16,10 @@ namespace OficinaIA.API.EngramaLevels.Domain.Interfaces
         Task<Response<List<OfiaPropuesta>>> GetPropuestasAsync(DtoGetPropuestas dto);
         Task<Response<OfiaPropuesta>> GetPropuestaPorTokenAsync(DtoGetPropuestaPorToken dto);
         Task<Response<OfiaPropuesta>> SaveDecisionPatronAsync(DtoSaveDecisionPatron dto);
+        Task<Response<List<OfiaPropuestaPlanVersion>>> GetVersionesPlanAsync(DtoGetVersionesPlan dto);
+        Task<Response<OfiaOperacionResult>> SolicitarIteracionPlanAsync(DtoSolicitarIteracionPlan dto);
+        Task<Response<OfiaOperacionResult>> ActivarVersionPlanAsync(DtoActivarVersionPlan dto);
+        Task<Response<OfiaOperacionResult>> ResolverPruebasPatronAsync(DtoResolverPruebasPatron dto);
         Task<Response<OfiaPropuesta>> ReclamarTrabajoBridgeAsync(DtoBridgeLatido dto);
         Task<Response<OfiaOperacionResult>> ReportarResultadoBridgeAsync(DtoBridgeReporteEjecucion dto);
         Task<Response<OfiaOperacionResult>> RegistrarLatidoBridgeAsync(DtoBridgeLatido dto);

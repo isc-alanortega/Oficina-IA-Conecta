@@ -1,6 +1,7 @@
 @page "/aprobacion-patron/{Token}"
 @using OficinaIA.PWA.Modules.OficinaModulo.Utiles
 @using OficinaIA.Share.DtoModels.OficinaModulo
+@using OficinaIA.Share.Objects.OficinaModulo
 @using System.Text.RegularExpressions
 @inject MainOficina Main
 @inject NavigationManager Navigation
@@ -10,7 +11,8 @@
     <div class="ios-glass pa-6">
         <div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-4">
             <div>
-                <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.065em; color:rgba(148,163,184,0.85);">
+                <div
+                    style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.065em; color:rgba(148,163,184,0.85);">
                     Autorización Ejecutiva
                 </div>
                 <h1 class="ios-title" style="font-size:22px; font-weight:700; margin:2px 0 0; color:#f8fafc;">
@@ -37,6 +39,12 @@
         else
         {
             var p = Main.PropuestaToken;
+            var versiones = ObtenerVersiones(p);
+            var verMostrada = versiones.FirstOrDefault(v => v.iNumeroVersion == _versionSeleccionada)
+                              ?? versiones.FirstOrDefault(v => v.bActivo)
+                              ?? versiones.First();
+            var siguienteVer = (versiones.Count == 0 ? 1 : versiones.Max(v => v.iNumeroVersion)) + 1;
+
             <div class="d-flex flex-wrap gap-2 mb-3">
                 <span class="ios-pill">
                     <span class="status-dot" style="color:#ff9f0a;"></span>
@@ -44,27 +52,105 @@
                 </span>
                 <span class="ios-pill">@p.nvchProyecto</span>
                 <span class="ios-pill" style="font-family:var(--ios-mono); color:#93c5fd;">@p.vchFolio</span>
+                <span class="ios-pill" style="border-color:rgba(48,209,88,0.45); color:#86efac;">
+                    Plan v@(Math.Max(1, p.iVersionActiva)) Activo
+                </span>
             </div>
 
-            <h2 class="ios-title" style="font-size:20px; font-weight:700; color:#ffffff; margin:8px 0;">@Limpiar(p.nvchTitulo)</h2>
+            <h2 class="ios-title" style="font-size:20px; font-weight:700; color:#ffffff; margin:8px 0;">
+                @Limpiar(p.nvchTitulo)
+            </h2>
+
+            @if (versiones.Count > 1)
+            {
+                <div class="ios-version-rail my-3">
+                    @foreach (var ver in versiones)
+                    {
+                        var sel = ver.iNumeroVersion == verMostrada.iNumeroVersion;
+                        <button type="button"
+                                class="@($"ios-version-pill {(sel ? "active-view" : "")} {(ver.bActivo ? "is-live" : "is-archived")}")"
+                                @onclick="@(() => _versionSeleccionada = ver.iNumeroVersion)">
+                            <span class="status-dot" style="color:@(ver.bActivo ? "#30d158" : "#94a3b8"); width:6px; height:6px;"></span>
+                            <span>v@(ver.iNumeroVersion) · @(ver.bActivo ? "Activa" : "Inactiva")</span>
+                        </button>
+                    }
+                </div>
+            }
+
+            @if (!verMostrada.bActivo && versiones.Count > 1)
+            {
+                <div class="ios-inactive-banner">
+                    <div>
+                        <strong>Estás viendo la versión histórica v@(verMostrada.iNumeroVersion) (Inactiva).</strong>
+                        <span> La versión vigente para ejecución es v@(p.iVersionActiva).</span>
+                    </div>
+                    @if (!_procesado && !p.bTokenYaUsado && !p.bTokenExpirado)
+                    {
+                        <button type="button" class="ios-btn ios-btn-warning ios-btn-sm"
+                                @onclick="@(() => RestaurarVersionAsync(verMostrada.iNumeroVersion))">
+                            Restaurar v@(verMostrada.iNumeroVersion) como Activa
+                        </button>
+                    }
+                </div>
+            }
 
             <div class="ios-card my-3">
-                <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:rgba(148,163,184,0.85); margin-bottom:6px;">
-                    Resumen Ejecutivo
+                <div
+                    style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:rgba(148,163,184,0.85); margin-bottom:6px;">
+                    Resumen Ejecutivo · v@(verMostrada.iNumeroVersion)
                 </div>
-                <p style="font-size:13.5px; line-height:1.6; color:rgba(241,245,249,0.90); white-space:pre-line; margin:0;">@Limpiar(p.nvchResumenEjecutivo)</p>
+                <p style="font-size:13.5px; line-height:1.6; color:rgba(241,245,249,0.90); white-space:pre-line; margin:0;">
+                    @Limpiar(string.IsNullOrWhiteSpace(verMostrada.nvchResumenEjecutivo) ? p.nvchResumenEjecutivo : verMostrada.nvchResumenEjecutivo)
+                </p>
             </div>
+
+            @if (verMostrada.iNumeroVersion > 1 && !string.IsNullOrWhiteSpace(verMostrada.nvchInstruccionCambio))
+            {
+                <div class="ios-lineage-card">
+                    <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#93c5fd;">
+                        Ajustes aplicados en v@(verMostrada.iNumeroVersion)
+                    </div>
+                    <div style="font-size:12.5px; color:#e2e8f0; margin-top:4px; white-space:pre-line;">
+                        @Limpiar(verMostrada.nvchInstruccionCambio)
+                    </div>
+                </div>
+            }
 
             <div class="ios-card my-4">
-                <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:rgba(148,163,184,0.85); margin-bottom:8px;">
-                    Plan Maestro (.md)
+                <div
+                    style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:rgba(148,163,184,0.85); margin-bottom:8px;">
+                    Plan Maestro · v@(verMostrada.iNumeroVersion) @(verMostrada.bActivo ? "(Activa)" : "(Histórica Inactiva)")
                 </div>
-                <div style="max-height:360px; overflow-y:auto;">
-                    <pre class="ios-code-block">@Limpiar(p.nvchPlanMaestroMarkdown)</pre>
+                <div style="max-height:380px; overflow-y:auto;">
+                    <pre class="ios-code-block">@Limpiar(string.IsNullOrWhiteSpace(verMostrada.nvchPlanMaestroMarkdown) ? p.nvchPlanMaestroMarkdown : verMostrada.nvchPlanMaestroMarkdown)</pre>
                 </div>
             </div>
 
-            @if (_procesado || p.bTokenYaUsado || p.bTokenExpirado)
+            @if (p.vchEstatus is "EN_REVISION_PATRON" or "ENTREGANDO_REPORTE" && !_procesado)
+            {
+                <div class="ios-uat-gate">
+                    <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#6ee7b7; margin-bottom:4px;">
+                        Mesa de Pruebas de Dirección — Agente en Guardia
+                    </div>
+                    <div style="font-size:12.5px; color:rgba(226,232,240,0.88); margin-bottom:10px;">
+                        El agente espera tu validación de pruebas antes de cerrar el caso. Si detectaste algún error SQL o visual, pégalo abajo.
+                    </div>
+                    <textarea class="ios-textarea" rows="3"
+                              placeholder="Si surgió algún error al probar, descríbelo aquí para devolverlo al agente..."
+                              @bind="_detalleIncidencia"></textarea>
+                    <div class="d-flex flex-wrap justify-space-between mt-3" style="gap:8px;">
+                        <button type="button" class="ios-btn ios-btn-warning"
+                                @onclick="@(() => ResolverPruebasAsync(false))">
+                            Devolver al Agente para Corregir
+                        </button>
+                        <button type="button" class="ios-btn ios-btn-success"
+                                @onclick="@(() => ResolverPruebasAsync(true))">
+                            Confirmar 100% Probado y Cerrar Caso
+                        </button>
+                    </div>
+                </div>
+            }
+            else if (_procesado || p.bTokenYaUsado || p.bTokenExpirado)
             {
                 <div class="ios-card" style="border-color:rgba(48,209,88,0.4);">
                     <span style="font-size:13.5px; color:#86efac;">
@@ -74,14 +160,18 @@
             }
             else
             {
-                <input type="text"
-                       class="ios-search-input mb-4"
-                       placeholder="Instrucción adicional opcional para el agente..."
+                <input type="text" class="ios-search-input mb-3" placeholder="Nota operativa breve opcional para el Worktree..."
                        @bind="_notaPatron" />
 
                 <div class="d-flex flex-wrap gap-2">
-                    <button type="button" class="ios-btn ios-btn-primary" @onclick="@(() => ConfirmarAsync("APROBADO_EN_COLA"))">
-                        Aprobar y Ejecutar
+                    <button type="button" class="ios-btn ios-btn-primary"
+                            disabled="@(!verMostrada.bActivo)"
+                            @onclick="@(() => ConfirmarAsync("APROBADO_EN_COLA"))">
+                        Aprobar v@(Math.Max(1, p.iVersionActiva)) y Ejecutar
+                    </button>
+                    <button type="button" class="ios-btn"
+                            @onclick="@(() => _mostrarIteracion = !_mostrarIteracion)">
+                        @(_mostrarIteracion ? "Cerrar Ajustes" : $"Ajustar / Iterar Plan (v{siguienteVer})")
                     </button>
                     <button type="button" class="ios-btn ios-btn-warning" @onclick="@(() => ConfirmarAsync("POSPUESTO"))">
                         Posponer
@@ -90,6 +180,25 @@
                         Rechazar
                     </button>
                 </div>
+
+                @if (_mostrarIteracion)
+                {
+                    <div class="ios-refine-composer">
+                        <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#7dd3fc; margin-bottom:6px;">
+                            Solicitar Nueva Versión v@(siguienteVer) del Plan Maestro
+                        </div>
+                        <textarea class="ios-textarea" rows="4"
+                                  placeholder="Describe los cambios o correcciones que deseas aplicar al Plan Maestro..."
+                                  @bind="_instruccionIteracion"></textarea>
+                        <div class="d-flex justify-end mt-3" style="gap:8px;">
+                            <button type="button" class="ios-btn ios-btn-sm" @onclick="@(() => _mostrarIteracion = false)">Cancelar</button>
+                            <button type="button" class="ios-btn ios-btn-primary ios-btn-sm"
+                                    @onclick="@(() => IterarPlanAsync(verMostrada.iNumeroVersion))">
+                                Generar Versión v@(siguienteVer) con IA
+                            </button>
+                        </div>
+                    </div>
+                }
             }
         }
     </div>
@@ -100,12 +209,39 @@
 
     private bool _cargando = true;
     private bool _procesado;
+    private bool _mostrarIteracion;
+    private int _versionSeleccionada;
     private string _notaPatron = string.Empty;
+    private string _instruccionIteracion = string.Empty;
+    private string _detalleIncidencia = string.Empty;
 
     protected override async Task OnInitializedAsync()
     {
         await Main.PostGetPorTokenAsync(Token);
+        if (Main.PropuestaToken != null)
+            _versionSeleccionada = Math.Max(1, Main.PropuestaToken.iVersionActiva);
         _cargando = false;
+    }
+
+    private static List<OfiaPropuestaPlanVersion> ObtenerVersiones(OfiaPropuesta p)
+    {
+        var listas = (p.VersionesPlan ?? new List<OfiaPropuestaPlanVersion>())
+            .Where(v => v.vchEstatusVersion == "LISTA")
+            .OrderByDescending(v => v.iNumeroVersion)
+            .ToList();
+        if (listas.Count > 0) return listas;
+        return new List<OfiaPropuestaPlanVersion>
+        {
+            new()
+            {
+                iIdPropuesta = p.iIdPropuesta,
+                iNumeroVersion = 1,
+                bActivo = true,
+                vchEstatusVersion = "LISTA",
+                nvchResumenEjecutivo = p.nvchResumenEjecutivo,
+                nvchPlanMaestroMarkdown = p.nvchPlanMaestroMarkdown
+            }
+        };
     }
 
     private async Task ConfirmarAsync(string decision)
@@ -120,6 +256,61 @@
         });
         _procesado = true;
         Snackbar.Add(Limpiar(res.vchMessage), Severity.Success);
+    }
+
+    private async Task IterarPlanAsync(int versionBase)
+    {
+        if (Main.PropuestaToken == null || string.IsNullOrWhiteSpace(_instruccionIteracion))
+        {
+            Snackbar.Add("Describe los ajustes deseados para crear la nueva versión del plan.", Severity.Warning);
+            return;
+        }
+
+        var res = await Main.PostSolicitarIteracionPlanAsync(new DtoSolicitarIteracionPlan
+        {
+            iIdPropuesta = Main.PropuestaToken.iIdPropuesta,
+            iVersionBase = versionBase,
+            iIdOficinaSolicitante = Main.PropuestaToken.iIdOficinaDestino,
+            nvchInstruccionCambio = _instruccionIteracion.Trim(),
+            vchTokenPlano = Token
+        });
+        _procesado = true;
+        _mostrarIteracion = false;
+        Snackbar.Add(Limpiar(res.vchMessage), Severity.Info);
+    }
+
+    private async Task RestaurarVersionAsync(int numeroVersion)
+    {
+        if (Main.PropuestaToken == null) return;
+        var res = await Main.PostActivarVersionPlanAsync(new DtoActivarVersionPlan
+        {
+            iIdPropuesta = Main.PropuestaToken.iIdPropuesta,
+            iNumeroVersion = numeroVersion,
+            vchTokenPlano = Token
+        });
+        await Main.PostGetPorTokenAsync(Token);
+        _versionSeleccionada = numeroVersion;
+        Snackbar.Add(Limpiar(res.vchMessage), Severity.Success);
+    }
+
+    private async Task ResolverPruebasAsync(bool aprobarCierre)
+    {
+        if (Main.PropuestaToken == null) return;
+        if (!aprobarCierre && string.IsNullOrWhiteSpace(_detalleIncidencia))
+        {
+            Snackbar.Add("Describe el error detectado al probar para enviarlo al agente.", Severity.Warning);
+            return;
+        }
+        var res = await Main.PostResolverPruebasPatronAsync(new DtoResolverPruebasPatron
+        {
+            iIdPropuesta = Main.PropuestaToken.iIdPropuesta,
+            bAprobarCierre = aprobarCierre,
+            vchTipoIncidencia = "PRUEBAS",
+            nvchDetalleIncidencia = _detalleIncidencia.Trim(),
+            vchTokenPlano = Token
+        });
+        _procesado = true;
+        Snackbar.Add(Limpiar(res.vchMessage), aprobarCierre ? Severity.Success : Severity.Info);
     }
 
     private static string Limpiar(string? txt) =>

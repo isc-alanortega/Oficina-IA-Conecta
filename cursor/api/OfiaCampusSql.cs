@@ -24,6 +24,16 @@ namespace OficinaIA.API.Services
         public static async Task<string?> HuellaAsync(string cs)
         {
             const string sql = @"
+DECLARE @verHash VARCHAR(40) = '';
+IF OBJECT_ID(N'OFIA.PropuestaPlanVersion', N'U') IS NOT NULL
+BEGIN
+    SELECT @verHash = CONCAT(
+        CAST(COUNT(*) AS VARCHAR(20)), ':',
+        CAST(ISNULL(CHECKSUM_AGG(BINARY_CHECKSUM(iIdVersion, iIdPropuesta, iNumeroVersion, bActivo, vchEstatusVersion)), 0) AS VARCHAR(20))
+    )
+    FROM OFIA.PropuestaPlanVersion;
+END
+
 SELECT CONCAT(
     CAST((SELECT COUNT(*) FROM OFIA.Oficina) AS varchar(20)), '|',
     ISNULL(CONVERT(varchar(23), (SELECT MAX(dtUltimoLatido) FROM OFIA.Oficina), 121), ''), '|',
@@ -32,7 +42,8 @@ SELECT CONCAT(
     CAST(ISNULL((SELECT CHECKSUM_AGG(BINARY_CHECKSUM(iIdAgente, vchZonaActual, vchEstadoAnimacion)) FROM OFIA.AgenteEstado), 0) AS varchar(20)), '|',
     CAST((SELECT COUNT(*) FROM OFIA.Propuesta) AS varchar(20)), '|',
     ISNULL(CONVERT(varchar(23), (SELECT MAX(ISNULL(dtFinEjecucion, ISNULL(dtDecisionPatron, dtCreacion))) FROM OFIA.Propuesta), 121), ''), '|',
-    CAST(ISNULL((SELECT CHECKSUM_AGG(BINARY_CHECKSUM(iIdPropuesta, vchEstatus, bCompilacionExitosa)) FROM OFIA.Propuesta), 0) AS varchar(20)), '|',
+    CAST(ISNULL((SELECT CHECKSUM_AGG(BINARY_CHECKSUM(iIdPropuesta, vchEstatus, bCompilacionExitosa, LEN(ISNULL(nvchPlanMaestroMarkdown, N'')), CHECKSUM(LEFT(ISNULL(nvchRutaArchivoPlan, N''), 240)), CHECKSUM(LEFT(ISNULL(nvchNotaPatron, N''), 300)))) FROM OFIA.Propuesta), 0) AS varchar(20)), '|',
+    @verHash, '|',
     CAST((SELECT COUNT(*) FROM OFIA.OficinaCorreo) AS varchar(20)))";
             await using var conn = new SqlConnection(cs);
             await conn.OpenAsync();
@@ -265,7 +276,7 @@ SELECT CASE WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta WHERE vchHuellaDeduplicaci
         SELECT 1 FROM OFIA.Propuesta p
         INNER JOIN OFIA.AgenteEstado a ON a.iIdAgente = p.iIdAgenteAutor
         WHERE a.iIdOficina = @ofi AND a.vchCodigoAgente = @cod
-          AND p.vchEstatus IN ('PLANEANDO','PENDIENTE_FIRMA_PATRON','APROBADO_EN_COLA','PROGRAMANDO_WORKTREE','VALIDANDO_QA','CORRIGIENDO_ERRORES','ENTREGANDO_REPORTE','POSPUESTO')
+          AND p.vchEstatus IN ('PLANEANDO','PENDIENTE_FIRMA_PATRON','APROBADO_EN_COLA','PROGRAMANDO_WORKTREE','VALIDANDO_QA','CORRIGIENDO_ERRORES','ENTREGANDO_REPORTE','EN_REVISION_PATRON','POSPUESTO')
    ) THEN 1 ELSE 0 END";
             await using var conn = new SqlConnection(cs);
             await conn.OpenAsync();
@@ -381,9 +392,12 @@ WHERE vchTokenHash = @hash AND iIdPropuesta = @id AND bUsado = 0 AND dtExpiracio
 
             await using (var prop = new SqlCommand(@"
 UPDATE OFIA.Propuesta
-SET vchEstatus = @dec, nvchNotaPatron = @nota, dtDecisionPatron = SYSUTCDATETIME()
+SET vchEstatus = @dec,
+    nvchNotaPatron = @nota,
+    dtDecisionPatron = SYSUTCDATETIME(),
+    dtFinEjecucion = CASE WHEN @dec = 'COMPLETADO' THEN SYSUTCDATETIME() WHEN @dec IN ('APROBADO_EN_COLA','CORRIGIENDO_ERRORES','PLANEANDO') THEN NULL ELSE dtFinEjecucion END
 WHERE iIdPropuesta = @id
-  AND vchEstatus IN ('PENDIENTE_FIRMA_PATRON','POSPUESTO','APROBADO_EN_COLA','ERROR_COMPILACION','RECHAZADO')", conn, (SqlTransaction)tx))
+  AND vchEstatus IN ('PENDIENTE_FIRMA_PATRON','POSPUESTO','APROBADO_EN_COLA','ERROR_COMPILACION','RECHAZADO','EN_REVISION_PATRON','ENTREGANDO_REPORTE','COMPLETADO')", conn, (SqlTransaction)tx))
             {
                 prop.Parameters.AddWithValue("@dec", decision);
                 prop.Parameters.AddWithValue("@nota", nota ?? "");
@@ -403,10 +417,14 @@ WHERE iIdPropuesta = @id
         {
             var raizWorktree = iIdOficina == 1 ? @"D:\Proyectos\.worktrees\" : @"C:\AgenteConecta\.worktrees\";
             const string sql = @"
-UPDATE OFIA.Propuesta
-SET vchEstatus = 'PROGRAMANDO_WORKTREE',
-    nvchRutaWorktree = CASE WHEN ISNULL(nvchRutaWorktree, N'') = N'' THEN CONCAT(@wtBase, vchFolio) ELSE nvchRutaWorktree END
-WHERE iIdPropuesta = @id AND iIdOficinaDestino = @ofi AND vchEstatus = 'APROBADO_EN_COLA'";
+UPDATE p
+SET p.vchEstatus = 'PROGRAMANDO_WORKTREE',
+    p.nvchRutaWorktree = CONCAT(@wtBase, a.vchCodigoAgente)
+FROM OFIA.Propuesta p
+INNER JOIN OFIA.AgenteEstado a ON a.iIdAgente = p.iIdAgenteAutor
+WHERE p.iIdPropuesta = @id
+  AND p.iIdOficinaDestino = @ofi
+  AND p.vchEstatus = 'APROBADO_EN_COLA'";
             await using var conn = new SqlConnection(cs);
             await conn.OpenAsync();
             await using var cmd = new SqlCommand(sql, conn) { CommandTimeout = 10 };
@@ -420,20 +438,160 @@ WHERE iIdPropuesta = @id AND iIdOficinaDestino = @ofi AND vchEstatus = 'APROBADO
         {
             await using var conn = new SqlConnection(cs);
             await conn.OpenAsync();
-            await using var cmd = new SqlCommand("OFIA.spSaveOfiaResultadoEjecucion", conn)
+            await using (var cmd = new SqlCommand("OFIA.spSaveOfiaResultadoEjecucion", conn)
             {
                 CommandType = CommandType.StoredProcedure,
                 CommandTimeout = 15
-            };
-            cmd.Parameters.AddWithValue("@iIdOficina", iIdOficina);
-            cmd.Parameters.AddWithValue("@iIdPropuesta", iIdPropuesta);
-            cmd.Parameters.AddWithValue("@vchEstatus", estatus ?? "");
-            cmd.Parameters.AddWithValue("@vchRamaGit", rama ?? "");
-            cmd.Parameters.AddWithValue("@nvchRutaWorktree", worktree ?? "");
-            cmd.Parameters.AddWithValue("@nvchRutaScriptSqlPendiente", sqlPendiente ?? "");
-            cmd.Parameters.AddWithValue("@bCompilacionExitosa", ok);
-            cmd.Parameters.AddWithValue("@nvchResumenEjecucion", resumen ?? "");
-            await cmd.ExecuteNonQueryAsync();
+            })
+            {
+                cmd.Parameters.AddWithValue("@iIdOficina", iIdOficina);
+                cmd.Parameters.AddWithValue("@iIdPropuesta", iIdPropuesta);
+                cmd.Parameters.AddWithValue("@vchEstatus", estatus ?? "");
+                cmd.Parameters.AddWithValue("@vchRamaGit", rama ?? "");
+                cmd.Parameters.AddWithValue("@nvchRutaWorktree", worktree ?? "");
+                cmd.Parameters.AddWithValue("@nvchRutaScriptSqlPendiente", sqlPendiente ?? "");
+                cmd.Parameters.AddWithValue("@bCompilacionExitosa", ok);
+                cmd.Parameters.AddWithValue("@nvchResumenEjecucion", resumen ?? "");
+                await cmd.ExecuteNonQueryAsync();
+            }
+
+            // Si pasa a EN_REVISION_PATRON, conservar dtFinEjecucion = NULL para que no se cierre hasta visto bueno del Patrón
+            if (string.Equals(estatus, "EN_REVISION_PATRON", StringComparison.OrdinalIgnoreCase))
+            {
+                await using var cmdRev = new SqlCommand(@"
+UPDATE OFIA.Propuesta
+SET vchEstatus = 'EN_REVISION_PATRON', dtFinEjecucion = NULL
+WHERE iIdPropuesta = @id AND iIdOficinaDestino = @ofi;", conn) { CommandTimeout = 10 };
+                cmdRev.Parameters.AddWithValue("@id", iIdPropuesta);
+                cmdRev.Parameters.AddWithValue("@ofi", iIdOficina);
+                await cmdRev.ExecuteNonQueryAsync();
+            }
+        }
+
+        public static async Task<(bool Ok, string NuevoEstatus, string Folio, int IdOficina, string CodigoAgente)> ResolverPruebasPatronAsync(
+            string cs, int iIdPropuesta, bool aprobarCierre, string tipoIncidencia, string detalleIncidencia, string? tokenHash = null)
+        {
+            await using var conn = new SqlConnection(cs);
+            await conn.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+
+            if (!string.IsNullOrWhiteSpace(tokenHash))
+            {
+                await using var tok = new SqlCommand(@"
+UPDATE OFIA.TokenCorreo
+SET bUsado = 1, dtUso = SYSUTCDATETIME(), vchAccionAplicada = @acc
+WHERE vchTokenHash = @hash AND iIdPropuesta = @id AND bUsado = 0 AND dtExpiracion > SYSUTCDATETIME()", conn, (SqlTransaction)tx);
+                tok.Parameters.AddWithValue("@acc", aprobarCierre ? "CIERRE_PRUEBAS" : "DEVOLUCION_PRUEBAS");
+                tok.Parameters.AddWithValue("@hash", tokenHash);
+                tok.Parameters.AddWithValue("@id", iIdPropuesta);
+                await tok.ExecuteNonQueryAsync();
+            }
+
+            string folio = "";
+            int idOfi = 1;
+            int idAgente = 0;
+            string codAgente = "";
+            string notaPrevia = "";
+            string estatusActual = "";
+
+            await using (var cmdSel = new SqlCommand(@"
+SELECT p.vchFolio, a.iIdOficina, a.iIdAgente, a.vchCodigoAgente, ISNULL(p.nvchNotaPatron, N''), p.vchEstatus
+FROM OFIA.Propuesta p
+INNER JOIN OFIA.AgenteEstado a ON a.iIdAgente = p.iIdAgenteAutor
+WHERE p.iIdPropuesta = @id;", conn, (SqlTransaction)tx))
+            {
+                cmdSel.Parameters.AddWithValue("@id", iIdPropuesta);
+                await using var r = await cmdSel.ExecuteReaderAsync();
+                if (!await r.ReadAsync())
+                {
+                    await tx.RollbackAsync();
+                    return (false, "", "", 0, "");
+                }
+                folio = r.GetString(0);
+                idOfi = r.GetInt32(1);
+                idAgente = r.GetInt32(2);
+                codAgente = r.GetString(3);
+                notaPrevia = r.GetString(4);
+                estatusActual = r.GetString(5);
+            }
+
+            if (aprobarCierre)
+            {
+                if (estatusActual is not ("EN_REVISION_PATRON" or "ENTREGANDO_REPORTE" or "COMPILADO_LISTO" or "COMPLETADO"))
+                {
+                    await tx.RollbackAsync();
+                    return (false, estatusActual, folio, idOfi, codAgente);
+                }
+
+                const string sqlCerrar = @"
+UPDATE OFIA.Propuesta
+SET vchEstatus = 'COMPLETADO',
+    bCompilacionExitosa = 1,
+    dtDecisionPatron = SYSUTCDATETIME(),
+    dtFinEjecucion = SYSUTCDATETIME()
+WHERE iIdPropuesta = @id;
+
+UPDATE OFIA.AgenteEstado
+SET vchZonaActual = 'SALA_VIDEOJUEGOS',
+    vchEstadoAnimacion = 'PLAYING_GAMES',
+    nvchPensamientoActual = LEFT(CONCAT(N'Pruebas validadas al 100% en ', @folio, N'. Descansando en Sala Recreativa.'), 500),
+    dtUltimoLatido = SYSUTCDATETIME()
+WHERE iIdAgente = @ag;
+
+INSERT INTO OFIA.BitacoraEvento (iIdOficina, iIdAgente, iIdPropuesta, vchTipoEvento, nvchMensajeCorto)
+VALUES (@ofi, @ag, @id, 'WORKTREE', LEFT(CONCAT(N'Dirección validó pruebas y cerró ', @folio, N'. Agente liberado.'), 300));";
+
+                await using var cmdC = new SqlCommand(sqlCerrar, conn, (SqlTransaction)tx) { CommandTimeout = 15 };
+                cmdC.Parameters.AddWithValue("@id", iIdPropuesta);
+                cmdC.Parameters.AddWithValue("@folio", folio);
+                cmdC.Parameters.AddWithValue("@ag", idAgente);
+                cmdC.Parameters.AddWithValue("@ofi", idOfi);
+                await cmdC.ExecuteNonQueryAsync();
+                await tx.CommitAsync();
+                return (true, "COMPLETADO", folio, idOfi, codAgente);
+            }
+
+            // Devolver al agente para corregir error detectado en pruebas (permite EN_REVISION_PATRON, COMPLETADO y ERROR_COMPILACION)
+            var etiquetaTipo = string.IsNullOrWhiteSpace(tipoIncidencia) ? "PRUEBAS" : tipoIncidencia.Trim().ToUpperInvariant();
+            var encabezadoInc = $"[INCIDENCIA DIRECCIÓN {DateTime.Now:yyyy-MM-dd HH:mm} | {etiquetaTipo}]";
+            var cuerpoInc = (detalleIncidencia ?? "").Trim();
+            var nuevaNota = string.IsNullOrWhiteSpace(notaPrevia) || notaPrevia.StartsWith("[OFIA_ITERACION", StringComparison.OrdinalIgnoreCase)
+                ? $"{encabezadoInc}\n{cuerpoInc}"
+                : $"{encabezadoInc}\n{cuerpoInc}\n---\n{notaPrevia}";
+
+            // Respetar columna física OFIA.Propuesta.nvchNotaPatron NVARCHAR(1000)
+            if (nuevaNota.Length > 980)
+                nuevaNota = nuevaNota[..980];
+
+            const string sqlDevolver = @"
+UPDATE OFIA.Propuesta
+SET vchEstatus = 'CORRIGIENDO_ERRORES',
+    nvchNotaPatron = @nota,
+    bCompilacionExitosa = 0,
+    dtDecisionPatron = SYSUTCDATETIME(),
+    dtFinEjecucion = NULL
+WHERE iIdPropuesta = @id;
+
+UPDATE OFIA.AgenteEstado
+SET vchZonaActual = 'CUBICULO',
+    vchEstadoAnimacion = 'FIXING',
+    nvchPensamientoActual = LEFT(CONCAT(N'Corrigiendo incidencia reportada por Dirección en ', @folio, N' (', @tipo, N').'), 500),
+    dtUltimoLatido = SYSUTCDATETIME()
+WHERE iIdAgente = @ag;
+
+INSERT INTO OFIA.BitacoraEvento (iIdOficina, iIdAgente, iIdPropuesta, vchTipoEvento, nvchMensajeCorto)
+VALUES (@ofi, @ag, @id, 'WORKTREE', LEFT(CONCAT(N'Dirección devolvió ', @folio, N' para corregir incidencia (', @tipo, N').'), 300));";
+
+            await using var cmdD = new SqlCommand(sqlDevolver, conn, (SqlTransaction)tx) { CommandTimeout = 15 };
+            cmdD.Parameters.AddWithValue("@id", iIdPropuesta);
+            cmdD.Parameters.AddWithValue("@nota", nuevaNota);
+            cmdD.Parameters.AddWithValue("@folio", folio);
+            cmdD.Parameters.AddWithValue("@tipo", Recortar(etiquetaTipo, 25));
+            cmdD.Parameters.AddWithValue("@ag", idAgente);
+            cmdD.Parameters.AddWithValue("@ofi", idOfi);
+            await cmdD.ExecuteNonQueryAsync();
+            await tx.CommitAsync();
+            return (true, "CORRIGIENDO_ERRORES", folio, idOfi, codAgente);
         }
 
         public const string CorreoOficinaMagdaleno = "iscmagdaleno@gmail.com";
@@ -479,7 +637,7 @@ SELECT CASE WHEN EXISTS (
             const string sql = @"
 SELECT p.iIdPropuesta, p.vchFolio, p.nvchTitulo, p.nvchResumenEjecutivo, p.nvchPlanMaestroMarkdown,
        p.iIdOficinaDestino, a.vchCodigoAgente, a.nvchNombreMostrar, a.nvchProyectoObjetivo,
-       a.nvchRutaRepositorio, a.vchEsquemaObjetivo
+       a.nvchRutaRepositorio, a.vchEsquemaObjetivo, p.nvchNotaPatron
 FROM OFIA.Propuesta p
 INNER JOIN OFIA.AgenteEstado a ON a.iIdAgente = p.iIdAgenteAutor
 WHERE a.iIdOficina = @ofi
@@ -512,13 +670,15 @@ WHERE a.iIdOficina = @ofi
                     nvchNombreAgente = r.GetString(7),
                     nvchProyecto = r.IsDBNull(8) ? "" : r.GetString(8),
                     nvchRutaRepositorio = r.IsDBNull(9) ? "" : r.GetString(9),
-                    vchEsquema = r.IsDBNull(10) ? "" : r.GetString(10)
+                    vchEsquema = r.IsDBNull(10) ? "" : r.GetString(10),
+                    nvchNotaPatron = r.IsDBNull(11) ? "" : r.GetString(11)
                 });
             }
             return lista;
         }
 
-        public static async Task<string?> EntregarPlanAsync(string cs, int iIdPropuesta, string resumen, string plan, string ruta, string estatus)
+        public static async Task<string?> EntregarPlanAsync(
+            string cs, int iIdPropuesta, string resumen, string plan, string ruta, string estatus, string rutaSql = "", int numeroVersion = 1)
         {
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
             var hash = Sha(token);
@@ -527,15 +687,23 @@ UPDATE OFIA.Propuesta
 SET nvchResumenEjecutivo = @res,
     nvchPlanMaestroMarkdown = @plan,
     nvchRutaArchivoPlan = @ruta,
+    nvchRutaScriptSqlPendiente = CASE WHEN LEN(@rutaSql) > 0 THEN @rutaSql ELSE nvchRutaScriptSqlPendiente END,
+    nvchNotaPatron = CASE WHEN nvchNotaPatron LIKE '[[]OFIA_ITERACION%' THEN N'' ELSE nvchNotaPatron END,
     vchEstatus = @est
 WHERE iIdPropuesta = @id
   AND vchEstatus IN ('PLANEANDO','PENDIENTE_FIRMA_PATRON');
 IF @@ROWCOUNT = 1
 BEGIN
+    UPDATE OFIA.TokenCorreo
+    SET bUsado = 1, dtUso = SYSUTCDATETIME(), vchAccionAplicada = 'NUEVA_VERSION'
+    WHERE iIdPropuesta = @id AND bUsado = 0;
+
     INSERT INTO OFIA.TokenCorreo (iIdPropuesta, vchTokenHash, dtExpiracion)
     VALUES (@id, @hash, DATEADD(HOUR, 72, SYSUTCDATETIME()));
+
     INSERT INTO OFIA.BitacoraEvento (iIdOficina, iIdAgente, iIdPropuesta, vchTipoEvento, nvchMensajeCorto)
-    SELECT iIdOficinaDestino, iIdAgenteAutor, @id, 'PLAN_MAESTRO', LEFT(CONCAT(N'Plan maestro listo ', vchFolio), 300)
+    SELECT iIdOficinaDestino, iIdAgenteAutor, @id, 'PLAN_MAESTRO',
+           LEFT(CONCAT(N'Plan Maestro v', @ver, N' listo en ', vchFolio), 300)
     FROM OFIA.Propuesta WHERE iIdPropuesta = @id;
     SELECT 1;
 END
@@ -547,9 +715,11 @@ ELSE SELECT 0;";
             cmd.Parameters.AddWithValue("@res", Recortar(resumen, 1800));
             cmd.Parameters.AddWithValue("@plan", plan ?? "");
             cmd.Parameters.AddWithValue("@ruta", Recortar(ruta, 400));
+            cmd.Parameters.AddWithValue("@rutaSql", Recortar(rutaSql, 400));
             cmd.Parameters.AddWithValue("@est", estatus);
             cmd.Parameters.AddWithValue("@id", iIdPropuesta);
             cmd.Parameters.AddWithValue("@hash", hash);
+            cmd.Parameters.AddWithValue("@ver", Math.Max(1, numeroVersion));
             var o = await cmd.ExecuteScalarAsync();
             await tx.CommitAsync();
             return Convert.ToInt32(o) == 1 ? token : null;
@@ -592,7 +762,7 @@ CROSS APPLY (
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'PLANEANDO') THEN 'SALA_JUNTAS'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'VALIDANDO_QA') THEN 'ZONA_QA'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus IN ('APROBADO_EN_COLA','PROGRAMANDO_WORKTREE','CORRIGIENDO_ERRORES')) THEN 'CUBICULO'
-            WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus IN ('PENDIENTE_FIRMA_PATRON','ENTREGANDO_REPORTE')) THEN 'OFICINA_PATRON'
+            WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus IN ('PENDIENTE_FIRMA_PATRON','ENTREGANDO_REPORTE','EN_REVISION_PATRON')) THEN 'OFICINA_PATRON'
             ELSE 'SALA_VIDEOJUEGOS'
         END AS zona,
         CASE
@@ -602,7 +772,7 @@ CROSS APPLY (
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'VALIDANDO_QA') THEN 'QA_TESTING'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'CORRIGIENDO_ERRORES') THEN 'FIXING'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus IN ('APROBADO_EN_COLA','PROGRAMANDO_WORKTREE')) THEN 'BUILDING'
-            WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus IN ('PENDIENTE_FIRMA_PATRON','ENTREGANDO_REPORTE')) THEN 'WAITING_APPROVAL'
+            WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus IN ('PENDIENTE_FIRMA_PATRON','ENTREGANDO_REPORTE','EN_REVISION_PATRON')) THEN 'WAITING_APPROVAL'
             ELSE 'PLAYING_GAMES'
         END AS anim,
         CASE
@@ -610,11 +780,12 @@ CROSS APPLY (
             WHEN a.vchCodigoAgente = 'agente-qa-e2e' AND @hayQa = 1 THEN N'Ejecutando pruebas E2E y validación funcional de los cambios.'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'PLANEANDO') THEN N'En Sala de Juntas armando el Plan Maestro con Estratega IA.'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'VALIDANDO_QA') THEN N'Validando cambios junto al Inspector QA.'
-            WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'CORRIGIENDO_ERRORES') THEN N'Corrigiendo en su escritorio los hallazgos detectados por QA.'
+            WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'CORRIGIENDO_ERRORES') THEN N'Corrigiendo en su escritorio los hallazgos detectados.'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus IN ('APROBADO_EN_COLA','PROGRAMANDO_WORKTREE')) THEN N'Programando en su escritorio sobre un worktree aislado.'
-            WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'ENTREGANDO_REPORTE') THEN N'Entregando tarea terminada y validada por QA en oficina del Patrón.'
-            WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'PENDIENTE_FIRMA_PATRON') THEN N'Esperando tu firma frente al escritorio del Patrón.'
-            ELSE N'Recargando energía en la Sala Gamer mientras espera nueva misión.'
+            WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'ENTREGANDO_REPORTE') THEN N'Entregando tarea validada por QA en oficina de Dirección.'
+            WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'EN_REVISION_PATRON') THEN N'Atento en Dirección mientras pruebas el SQL y el desarrollo antes de cerrar el caso.'
+            WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'PENDIENTE_FIRMA_PATRON') THEN N'Esperando tu firma frente al escritorio de Dirección.'
+            ELSE N'Recargando energía en la Sala Recreativa mientras espera nueva misión.'
         END AS pens
 ) calc
 WHERE a.iIdOficina = @ofi
@@ -658,7 +829,7 @@ WHERE p.iIdOficinaDestino = @ofi
 {filtroOcupados}  AND (
         p.vchEstatus = 'APROBADO_EN_COLA'
         OR (
-            p.vchEstatus IN ('PROGRAMANDO_WORKTREE', 'CORRIGIENDO_ERRORES', 'VALIDANDO_QA', 'ENTREGANDO_REPORTE')
+            p.vchEstatus IN ('PROGRAMANDO_WORKTREE', 'CORRIGIENDO_ERRORES', 'VALIDANDO_QA')
             AND p.dtFinEjecucion IS NULL
         )
       )
@@ -673,13 +844,29 @@ BEGIN
     INNER JOIN OFIA.AgenteEstado a ON a.iIdAgente = p.iIdAgenteAutor
     WHERE p.iIdPropuesta = @id
       AND p.iIdOficinaDestino = @ofi
-      AND p.vchEstatus IN ('APROBADO_EN_COLA', 'PROGRAMANDO_WORKTREE', 'CORRIGIENDO_ERRORES', 'VALIDANDO_QA', 'ENTREGANDO_REPORTE');
+      AND p.vchEstatus IN ('APROBADO_EN_COLA', 'PROGRAMANDO_WORKTREE', 'CORRIGIENDO_ERRORES', 'VALIDANDO_QA');
 
     IF @@ROWCOUNT = 1
     BEGIN
+        DECLARE @planActivo NVARCHAR(MAX) = NULL;
+        DECLARE @rutaActiva NVARCHAR(400) = NULL;
+        DECLARE @sqlActivo NVARCHAR(400) = NULL;
+        IF OBJECT_ID(N'OFIA.PropuestaPlanVersion', N'U') IS NOT NULL
+        BEGIN
+            SELECT TOP 1
+                @planActivo = v.nvchPlanMaestroMarkdown,
+                @rutaActiva = v.nvchRutaArchivoPlan,
+                @sqlActivo = v.nvchRutaScriptSql
+            FROM OFIA.PropuestaPlanVersion v
+            WHERE v.iIdPropuesta = @id AND v.bActivo = 1;
+        END
+
         SELECT p.iIdPropuesta, p.vchFolio, p.nvchProyecto, p.nvchTitulo, p.nvchResumenEjecutivo,
-               p.nvchPlanMaestroMarkdown, p.nvchRutaArchivoPlan, p.nvchNotaPatron,
-               a.iIdAgente, a.vchCodigoAgente, a.nvchNombreMostrar, a.nvchRutaRepositorio, a.bSoloLectura
+               COALESCE(@planActivo, p.nvchPlanMaestroMarkdown),
+               COALESCE(@rutaActiva, p.nvchRutaArchivoPlan),
+               p.nvchNotaPatron,
+               a.iIdAgente, a.vchCodigoAgente, a.nvchNombreMostrar, a.nvchRutaRepositorio, a.bSoloLectura,
+               COALESCE(NULLIF(@sqlActivo, N''), p.nvchRutaScriptSqlPendiente)
         FROM OFIA.Propuesta p
         INNER JOIN OFIA.AgenteEstado a ON a.iIdAgente = p.iIdAgenteAutor
         WHERE p.iIdPropuesta = @id;
@@ -701,14 +888,15 @@ END";
                 nvchProyecto = r.GetString(2),
                 nvchTitulo = r.GetString(3),
                 nvchResumenEjecutivo = r.IsDBNull(4) ? "" : r.GetString(4),
-                nvchPlanMaestroMarkdown = r.IsDBNull(5) ? "" : r.GetString(5),
+                nvchPlanMaestroMarkdown = OfiaPlanVersionStore.LimpiarManifest(r.IsDBNull(5) ? "" : r.GetString(5)),
                 nvchRutaArchivoPlan = r.IsDBNull(6) ? "" : r.GetString(6),
                 nvchNotaPatron = r.IsDBNull(7) ? "" : r.GetString(7),
                 iIdAgente = r.GetInt32(8),
                 vchCodigoAgente = r.GetString(9),
                 nvchNombreAgente = r.GetString(10),
                 nvchRutaRepositorio = r.IsDBNull(11) ? "" : r.GetString(11),
-                bSoloLectura = r.GetBoolean(12)
+                bSoloLectura = r.GetBoolean(12),
+                nvchRutaScriptSqlPendiente = r.IsDBNull(13) ? "" : r.GetString(13)
             };
         }
 
@@ -777,6 +965,7 @@ IF @msg <> N''
         public string nvchProyecto { get; set; } = "";
         public string nvchRutaRepositorio { get; set; } = "";
         public string vchEsquema { get; set; } = "";
+        public string nvchNotaPatron { get; set; } = "";
     }
 
     internal sealed class OfiaTrabajoLocal
@@ -794,6 +983,7 @@ IF @msg <> N''
         public string nvchNombreAgente { get; set; } = "";
         public string nvchRutaRepositorio { get; set; } = "";
         public bool bSoloLectura { get; set; }
+        public string nvchRutaScriptSqlPendiente { get; set; } = "";
     }
 
     internal sealed class OfiaCarga

@@ -885,14 +885,15 @@ function metricasCarpetasOficina(snapshot, oficinaId) {
         const aut = p.iIdOficinaAutor ?? p.IIdOficinaAutor;
         return dest === oficinaId || (!dest && aut === oficinaId);
     });
-    let porAprobar = 0, conAtencion = 0, enCurso = 0;
+    let porAprobar = 0, enPruebas = 0, conAtencion = 0, enCurso = 0;
     deOfi.forEach(p => {
         const est = p.vchEstatus || p.VchEstatus || '';
         if (est === 'PENDIENTE_FIRMA_PATRON' || est === 'POSPUESTO') porAprobar++;
+        else if (est === 'EN_REVISION_PATRON' || est === 'ENTREGANDO_REPORTE') enPruebas++;
         else if (est === 'ERROR_COMPILACION') conAtencion++;
-        else if (['PLANEANDO', 'APROBADO_EN_COLA', 'PROGRAMANDO_WORKTREE', 'VALIDANDO_QA', 'CORRIGIENDO_ERRORES', 'ENTREGANDO_REPORTE'].includes(est)) enCurso++;
+        else if (['PLANEANDO', 'APROBADO_EN_COLA', 'PROGRAMANDO_WORKTREE', 'VALIDANDO_QA', 'CORRIGIENDO_ERRORES'].includes(est)) enCurso++;
     });
-    return { porAprobar, conAtencion, enCurso, total: deOfi.length };
+    return { porAprobar, enPruebas, conAtencion, enCurso, total: deOfi.length };
 }
 
 function renderDeskFolderStack(desk, m) {
@@ -920,6 +921,7 @@ function renderDeskFolderStack(desk, m) {
     desk.folders.add(baseFolder);
 
     const stackColors = [];
+    for (let i = 0; i < Math.min(3, m.enPruebas || 0); i++) stackColors.push({ col: 0x34d399, emi: 0x10b981 });
     for (let i = 0; i < Math.min(4, m.porAprobar); i++) stackColors.push({ col: 0xfbbf24, emi: 0xf59e0b });
     for (let i = 0; i < Math.min(3, m.conAtencion); i++) stackColors.push({ col: 0xf87171, emi: 0xef4444 });
     for (let i = 0; i < Math.min(3, m.enCurso); i++) stackColors.push({ col: 0x38bdf8, emi: 0x0284c7 });
@@ -939,13 +941,14 @@ function renderDeskFolderStack(desk, m) {
         desk.folders.add(f);
     });
 
-    if (m.porAprobar > 0) desk.badge.textContent = `${m.porAprobar} por aprobar · Ver (${m.total})`;
+    if ((m.enPruebas || 0) > 0) desk.badge.textContent = `${m.enPruebas} en pruebas · Ver (${m.total})`;
+    else if (m.porAprobar > 0) desk.badge.textContent = `${m.porAprobar} por aprobar · Ver (${m.total})`;
     else if (m.conAtencion > 0) desk.badge.textContent = `${m.conAtencion} con atención · Ver (${m.total})`;
     else if (m.enCurso > 0) desk.badge.textContent = `${m.enCurso} en curso · Ver (${m.total})`;
     else if (m.total > 0) desk.badge.textContent = `Bandeja (${m.total} casos)`;
     else desk.badge.textContent = 'Abrir bandeja';
 
-    desk.count = m.porAprobar + m.conAtencion;
+    desk.count = m.porAprobar + (m.enPruebas || 0) + m.conAtencion;
 }
 
 function updateBossFolders3D(snapshot) {
@@ -1481,7 +1484,7 @@ function slotOficinaPatron(destOfi, agent, snapshot) {
         .filter(p => {
             const dest = p.iIdOficinaDestino ?? p.IIdOficinaDestino;
             const est = p.vchEstatus || p.VchEstatus || '';
-            return dest === destOfi && (est === 'PENDIENTE_FIRMA_PATRON' || est === 'ENTREGANDO_REPORTE');
+            return dest === destOfi && (est === 'PENDIENTE_FIRMA_PATRON' || est === 'ENTREGANDO_REPORTE' || est === 'EN_REVISION_PATRON');
         })
         .sort((a, b) => (a.iIdPropuesta ?? a.IIdPropuesta ?? 0) - (b.iIdPropuesta ?? b.IIdPropuesta ?? 0));
     const idx = esperando.findIndex(p => (p.iIdAgenteAutor ?? p.IIdAgenteAutor) === agent.iIdAgente);
@@ -1526,7 +1529,7 @@ function prepararConducta(rig, agent, snapshot, list) {
     const propPlaneando = propuestaActivaDeAgente(agent, snapshot, ['PLANEANDO']);
     const propTrabajando = propuestaActivaDeAgente(agent, snapshot, ['APROBADO_EN_COLA', 'PROGRAMANDO_WORKTREE', 'CORRIGIENDO_ERRORES']);
     const propValidandoQa = propuestaActivaDeAgente(agent, snapshot, ['VALIDANDO_QA']);
-    const propPorFirmar = propuestaActivaDeAgente(agent, snapshot, ['PENDIENTE_FIRMA_PATRON', 'ENTREGANDO_REPORTE']);
+    const propPorFirmar = propuestaActivaDeAgente(agent, snapshot, ['PENDIENTE_FIRMA_PATRON', 'ENTREGANDO_REPORTE', 'EN_REVISION_PATRON']);
 
     const esEstrategaEnJunta = codigo === 'agente-estratega-ia' && (oficinaTieneEstado(oficina, snapshot, ['PLANEANDO']) || agent.vchZonaActual === 'SALA_JUNTAS');
     const esInspectorEnQa = codigo === 'agente-qa-e2e' && (oficinaTieneEstado(oficina, snapshot, ['VALIDANDO_QA']) || agent.vchZonaActual === 'ZONA_QA');
@@ -1577,7 +1580,9 @@ function prepararConducta(rig, agent, snapshot, list) {
                 : [{ x: puertaExt.x, y: Math.max(228, Math.min(420, aqui.y)) }, puertaExt, puertaInt]);
         puntos = rutaSuave(aqui, llegada, wps);
         const est = propPorFirmar ? (propPorFirmar.vchEstatus || propPorFirmar.VchEstatus || '') : '';
-        nota = est === 'ENTREGANDO_REPORTE' ? 'Entregando resultado validado' : 'Esperando autorización';
+        nota = est === 'EN_REVISION_PATRON'
+            ? 'En guardia esperando pruebas de Dirección'
+            : (est === 'ENTREGANDO_REPORTE' ? 'Entregando resultado validado' : 'Esperando autorización');
     } else {
         const slot = slotArcade(rig, agent);
         const puertaX = oficina === 2 ? 462 : 582;

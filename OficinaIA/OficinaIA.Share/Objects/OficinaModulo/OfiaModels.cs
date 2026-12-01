@@ -127,6 +127,37 @@ namespace OficinaIA.Share.Objects.OficinaModulo
         public DateTime? dtFinEjecucion { get; set; }
         public bool bTokenYaUsado { get; set; }
         public bool bTokenExpirado { get; set; }
+        public int iVersionActiva { get; set; } = 1;
+        public int iTotalVersiones { get; set; } = 1;
+        public bool bIterandoNuevaVersion { get; set; }
+        public string nvchInstruccionIteracionPendiente { get; set; } = string.Empty;
+        public List<OfiaPropuestaPlanVersion> VersionesPlan { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Versión numerada e inmutable de un Plan Maestro (v1 -> v2 -> v3).
+    /// Solo una versión por propuesta puede tener bActivo = true (la que se usará al aprobar y ejecutar).
+    /// </summary>
+    public class OfiaPropuestaPlanVersion
+    {
+        public int iIdVersion { get; set; }
+        public int iIdPropuesta { get; set; }
+        public int iNumeroVersion { get; set; } = 1;
+        public int? iVersionBase { get; set; }
+        public bool bActivo { get; set; } = true;
+        public string vchEstatusVersion { get; set; } = "LISTA";
+        public string vchOrigen { get; set; } = "INICIAL";
+        public int iIdOficinaSolicitante { get; set; } = 1;
+        public string nvchAutorSolicitud { get; set; } = string.Empty;
+        public string nvchInstruccionCambio { get; set; } = string.Empty;
+        public string nvchResumenCambios { get; set; } = string.Empty;
+        public string nvchResumenEjecutivo { get; set; } = string.Empty;
+        public string nvchPlanMaestroMarkdown { get; set; } = string.Empty;
+        public string nvchRutaArchivoPlan { get; set; } = string.Empty;
+        public string nvchRutaScriptSql { get; set; } = string.Empty;
+        public string vchMotorIa { get; set; } = string.Empty;
+        public DateTime dtCreacion { get; set; } = DateTime.UtcNow;
+        public DateTime? dtActivacion { get; set; }
     }
 
     /// <summary>

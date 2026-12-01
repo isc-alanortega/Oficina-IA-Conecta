@@ -74,12 +74,12 @@ namespace OficinaIA.API.Services
                 var vista = campus ? 0 : oficinas[0].iIdOficina;
                 var ofiVista = oficinas.FirstOrDefault(o => o.iIdOficina == local) ?? oficinas[0];
                 var eventos = _eventos
-                    .Where(e => ids.Contains(e.iIdOficina) && e.vchTipoEvento is "PROPUESTA" or "ERROR" or "WORKTREE")
+                    .Where(e => ids.Contains(e.iIdOficina) && e.vchTipoEvento is "PROPUESTA" or "PLAN_MAESTRO" or "ERROR" or "WORKTREE")
                     .OrderByDescending(e => e.dtFecha)
                     .Take(top > 0 ? top : 24)
                     .ToList();
 
-                var pendientes = propuestas.Count(p => p.vchEstatus == "PENDIENTE_FIRMA_PATRON" && (campus || p.iIdOficinaDestino == ofiVista.iIdOficina || p.bCompartida));
+                var pendientes = propuestas.Count(p => p.vchEstatus is "PENDIENTE_FIRMA_PATRON" or "EN_REVISION_PATRON" && (campus || p.iIdOficinaDestino == ofiVista.iIdOficina || p.bCompartida));
 
                 return new OfiaSnapshotOficina
                 {
@@ -277,7 +277,9 @@ namespace OficinaIA.API.Services
                 p.nvchRutaScriptSqlPendiente = sql;
                 p.bCompilacionExitosa = ok;
                 p.nvchResumenEjecucion = resumen;
-                p.dtFinEjecucion = DateTime.UtcNow;
+                p.dtFinEjecucion = string.Equals(estatus, "EN_REVISION_PATRON", StringComparison.OrdinalIgnoreCase)
+                    ? null
+                    : DateTime.UtcNow;
                 var ag = _agentes.FirstOrDefault(a => a.iIdAgente == p.iIdAgenteAutor);
                 var tipo = estatus == "ERROR_COMPILACION" ? "ERROR" : "WORKTREE";
                 if (ag != null)
@@ -329,6 +331,23 @@ namespace OficinaIA.API.Services
                 if (ofi != null)
                     ofi.nvchMotivoEscritorio = "Sin hallazgo nuevo.";
             }
+        }
+
+        public string ResolverUrlPublica(IConfiguration config, int iIdOficina)
+        {
+            var cfgUrl = config["OficinaIA:UrlPublica"]?.Trim();
+            if (!string.IsNullOrWhiteSpace(cfgUrl)
+                && !cfgUrl.Contains("localhost", StringComparison.OrdinalIgnoreCase))
+                return cfgUrl.TrimEnd('/');
+
+            lock (_gate)
+            {
+                var ofiUrl = _oficinas.FirstOrDefault(o => o.iIdOficina == iIdOficina)?.nvchUrlPublica?.Trim();
+                if (!string.IsNullOrWhiteSpace(ofiUrl))
+                    return ofiUrl.TrimEnd('/');
+            }
+
+            return string.IsNullOrWhiteSpace(cfgUrl) ? "http://localhost:5180" : cfgUrl.TrimEnd('/');
         }
 
         public string Raiz(int iIdOficina)
@@ -383,6 +402,8 @@ namespace OficinaIA.API.Services
                 var carga = await OfiaCampusSql.CargarAsync(cs);
                 if (carga == null)
                     return false;
+
+                await OfiaPlanVersionStore.EnriquecerCargaAsync(cs, OfiaPcLocal.Id(_config), carga.Propuestas);
 
                 lock (_gate)
                 {
@@ -474,21 +495,37 @@ namespace OficinaIA.API.Services
             return await OfiaCampusSql.ListarOrdenesPorPlanearAsync(cs, iIdOficina);
         }
 
-        public async Task<string?> EntregarPlanAsync(int iIdPropuesta, string resumen, string plan, string ruta, string estatus)
+        public async Task<string?> EntregarPlanAsync(
+            int iIdPropuesta, string resumen, string planParaPropuesta, string ruta, string estatus,
+            string rutaSql = "", int numeroVersion = 1, OfiaPropuestaPlanVersion? versionCreada = null)
         {
             var cs = OfiaCampusSql.Cadena(_config);
             if (cs == null) return null;
-            var token = await OfiaCampusSql.EntregarPlanAsync(cs, iIdPropuesta, resumen, plan, ruta, estatus);
+            var token = await OfiaCampusSql.EntregarPlanAsync(cs, iIdPropuesta, resumen, planParaPropuesta, ruta, estatus, rutaSql, numeroVersion);
             if (token == null) return null;
+            var limpio = OfiaPlanVersionStore.LimpiarManifest(planParaPropuesta);
             lock (_gate)
             {
                 var p = _propuestas.FirstOrDefault(x => x.iIdPropuesta == iIdPropuesta);
                 if (p != null)
                 {
                     p.nvchResumenEjecutivo = resumen.Length > 1800 ? resumen[..1800] : resumen;
-                    p.nvchPlanMaestroMarkdown = plan;
+                    p.nvchPlanMaestroMarkdown = limpio;
                     p.nvchRutaArchivoPlan = ruta;
+                    if (!string.IsNullOrWhiteSpace(rutaSql))
+                        p.nvchRutaScriptSqlPendiente = rutaSql;
                     p.vchEstatus = estatus;
+                    p.bIterandoNuevaVersion = false;
+                    p.nvchInstruccionIteracionPendiente = string.Empty;
+                    p.iVersionActiva = Math.Max(1, numeroVersion);
+                    if (versionCreada != null)
+                    {
+                        foreach (var v in p.VersionesPlan) v.bActivo = false;
+                        p.VersionesPlan.RemoveAll(v => v.iNumeroVersion == versionCreada.iNumeroVersion || v.vchEstatusVersion != "LISTA");
+                        p.VersionesPlan.Insert(0, versionCreada);
+                        p.VersionesPlan = p.VersionesPlan.OrderByDescending(v => v.iNumeroVersion).ToList();
+                        p.iTotalVersiones = Math.Max(1, p.VersionesPlan.Count(v => v.vchEstatusVersion == "LISTA"));
+                    }
                 }
             }
             _huellaSql = null;
@@ -526,7 +563,132 @@ namespace OficinaIA.API.Services
         {
             var cs = OfiaCampusSql.Cadena(_config);
             if (cs == null) return null;
-            return await OfiaCampusSql.PorTokenAsync(cs, hash);
+            var prop = await OfiaCampusSql.PorTokenAsync(cs, hash);
+            if (prop != null)
+            {
+                await OfiaPlanVersionStore.EnriquecerCargaAsync(cs, OfiaPcLocal.Id(_config), new List<OfiaPropuesta> { prop });
+            }
+            return prop;
+        }
+
+        public async Task<List<OfiaPropuestaPlanVersion>> ObtenerVersionesPlanAsync(int iIdPropuesta)
+        {
+            OfiaPropuesta? prop;
+            lock (_gate)
+            {
+                prop = _propuestas.FirstOrDefault(x => x.iIdPropuesta == iIdPropuesta);
+            }
+            return await OfiaPlanVersionStore.ObtenerVersionesAsync(_config, prop, iIdPropuesta);
+        }
+
+        public async Task<(bool Ok, string Mensaje, int VersionDestino)> SolicitarIteracionPlanAsync(
+            int iIdPropuesta, int? iVersionBase, int iIdOficinaSolicitante, string instruccionCambio, string? tokenPlano = null)
+        {
+            OfiaPropuesta? prop;
+            lock (_gate)
+            {
+                prop = _propuestas.FirstOrDefault(x => x.iIdPropuesta == iIdPropuesta);
+            }
+            if (prop == null)
+            {
+                await RefrescarSiCambioAsync();
+                lock (_gate) prop = _propuestas.FirstOrDefault(x => x.iIdPropuesta == iIdPropuesta);
+            }
+            if (prop == null)
+                return (false, "No se encontró la solicitud indicada.", 0);
+
+            var res = await OfiaPlanVersionStore.SolicitarIteracionAsync(
+                _config, prop, iVersionBase, iIdOficinaSolicitante, instruccionCambio, tokenPlano);
+
+            if (res.Ok)
+            {
+                lock (_gate)
+                {
+                    var pMem = _propuestas.FirstOrDefault(x => x.iIdPropuesta == iIdPropuesta);
+                    if (pMem != null)
+                    {
+                        pMem.vchEstatus = "PLANEANDO";
+                        pMem.bIterandoNuevaVersion = true;
+                        pMem.nvchInstruccionIteracionPendiente = instruccionCambio.Trim();
+                    }
+                }
+                _huellaSql = null;
+                await RefrescarSiCambioAsync();
+            }
+
+            return res;
+        }
+
+        public async Task<(bool Ok, string Mensaje)> ActivarVersionPlanAsync(
+            int iIdPropuesta, int iNumeroVersion, string? tokenPlano = null)
+        {
+            OfiaPropuesta? prop;
+            lock (_gate)
+            {
+                prop = _propuestas.FirstOrDefault(x => x.iIdPropuesta == iIdPropuesta);
+            }
+            if (prop == null)
+            {
+                await RefrescarSiCambioAsync();
+                lock (_gate) prop = _propuestas.FirstOrDefault(x => x.iIdPropuesta == iIdPropuesta);
+            }
+            if (prop == null)
+                return (false, "No se encontró la solicitud indicada.");
+
+            if (prop.vchEstatus is not ("PENDIENTE_FIRMA_PATRON" or "POSPUESTO" or "RECHAZADO" or "ERROR_COMPILACION"))
+                return (false, "Solo se puede cambiar la versión activa antes de enviar la solicitud a ejecución.");
+
+            var res = await OfiaPlanVersionStore.ActivarVersionAsync(_config, prop, iNumeroVersion);
+            if (res.Ok)
+            {
+                _huellaSql = null;
+                await RefrescarSiCambioAsync();
+            }
+
+            return (res.Ok, res.Mensaje);
+        }
+
+        public void InvalidarHuellaSql() => _huellaSql = null;
+
+        public async Task<(bool Ok, string Mensaje, string NuevoEstatus)> ResolverPruebasPatronAsync(
+            int iIdPropuesta, bool aprobarCierre, string tipoIncidencia, string detalleIncidencia, string? tokenPlano = null)
+        {
+            if (!aprobarCierre && (string.IsNullOrWhiteSpace(detalleIncidencia) || detalleIncidencia.Trim().Length < 5))
+                return (false, "Describe el error o detalle encontrado al probar para que el agente pueda corregirlo.", "");
+
+            var cs = OfiaCampusSql.Cadena(_config);
+            if (!string.IsNullOrWhiteSpace(cs))
+            {
+                var hash = string.IsNullOrWhiteSpace(tokenPlano) ? null : OfiaCampusSql.Sha(tokenPlano.Trim());
+                var r = await OfiaCampusSql.ResolverPruebasPatronAsync(
+                    cs!, iIdPropuesta, aprobarCierre, tipoIncidencia ?? "PRUEBAS", detalleIncidencia ?? "", hash);
+                if (!r.Ok)
+                    return (false, "No se pudo actualizar la solicitud (verifica su estado actual).", r.NuevoEstatus);
+
+                _huellaSql = null;
+                await RefrescarSiCambioAsync();
+
+                var msgOk = aprobarCierre
+                    ? $"Pruebas confirmadas en {r.Folio}. Caso cerrado y agente liberado a la Sala Recreativa."
+                    : $"Incidencia registrada en {r.Folio}. El agente regresó a su estación para corregir el código/SQL.";
+                return (true, msgOk, r.NuevoEstatus);
+            }
+
+            lock (_gate)
+            {
+                var p = _propuestas.FirstOrDefault(x => x.iIdPropuesta == iIdPropuesta);
+                if (p == null) return (false, "No se encontró la solicitud.", "");
+                if (aprobarCierre)
+                {
+                    p.vchEstatus = "COMPLETADO";
+                    p.dtFinEjecucion = DateTime.UtcNow;
+                    return (true, $"Caso {p.vchFolio} confirmado y cerrado.", "COMPLETADO");
+                }
+                p.vchEstatus = "CORRIGIENDO_ERRORES";
+                p.dtFinEjecucion = null;
+                p.nvchNotaPatron = $"[INCIDENCIA DIRECCIÓN | {tipoIncidencia}]\n{detalleIncidencia}";
+                return (true, $"Solicitud {p.vchFolio} devuelta al agente para corrección.", "CORRIGIENDO_ERRORES");
+            }
         }
 
         public OfiaPropuesta? PropuestaPorId(int iIdPropuesta)
@@ -748,7 +910,9 @@ namespace OficinaIA.API.Services
         private static bool RunnerExiste(OfiaOficina ofi)
         {
             if (ofi.iIdOficina == 2)
-                return File.Exists(@"C:\AgenteConecta\OficinaIA\Oficina-IA-Conecta\cursor\puente\ejecutar_orden_cursor.py");
+                return File.Exists(@"C:\AgenteConecta\OficinaIA\Oficina-IA-Conecta\cursor\puente\ejecutar_orden_cursor.py")
+                    || File.Exists(@"C:\AgenteConecta\AgentesConecta\AgentesConecta\agentes\herramientas\ejecutar_orden_agy.py")
+                    || File.Exists(@"C:\AgenteConecta\agentes\herramientas\ejecutar_orden_agy.py");
             return File.Exists(Path.Combine(ofi.nvchRaizProyectos, "agentes", "herramientas", "ejecutar_orden_agy.py"));
         }
 

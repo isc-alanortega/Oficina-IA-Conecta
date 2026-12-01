@@ -26,7 +26,8 @@
                     <span class="ios-title" style="font-size:17px; font-weight:700; color:#f8fafc;">
                         Conecta Software Oficina
                     </span>
-                    <span class="ios-pill d-none d-sm-inline-flex" style="font-size:10.5px; color:rgba(226,232,240,0.78);">
+                    <span class="ios-pill d-none d-sm-inline-flex"
+                          style="font-size:10.5px; color:rgba(226,232,240,0.78);">
                         Ecosistema Autónomo
                     </span>
                 </div>
@@ -36,14 +37,16 @@
                         <a href="/" class="ios-seg-btn @(!IsDocsRoute ? "active" : "")" style="text-decoration:none;">
                             Centro de Comando
                         </a>
-                        <a href="/guia-engrama-core" class="ios-seg-btn @(IsDocsRoute ? "active" : "")" style="text-decoration:none;">
+                        <a href="/guia-engrama-core" class="ios-seg-btn @(IsDocsRoute ? "active" : "")"
+                           style="text-decoration:none;">
                             Estándar Engrama
                         </a>
                     </div>
                 </div>
 
                 <div class="d-md-none">
-                    <MudIconButton Icon="@Icons.Material.Rounded.Menu" Color="Color.Inherit" Size="Size.Small" OnClick="@ToggleMobileMenu" Style="color:#f8fafc;" />
+                    <MudIconButton Icon="@Icons.Material.Rounded.Menu" Color="Color.Inherit" Size="Size.Small"
+                                   OnClick="@ToggleMobileMenu" Style="color:#f8fafc;" />
                 </div>
             </div>
         </MudContainer>
@@ -52,10 +55,13 @@
     <MudCollapse Expanded="@_mobileMenuOpen" Style="position:fixed; top:64px; left:0; right:0; z-index:1200;">
         <div class="ios-glass mx-3 mt-2 pa-3">
             <MudStack Spacing="1">
-                <MudButton Href="/" Color="Color.Inherit" FullWidth="true" Style="color:#f8fafc; justify-content:flex-start; text-transform:none;" OnClick="@CloseMobileMenu">
+                <MudButton Href="/" Color="Color.Inherit" FullWidth="true"
+                           Style="color:#f8fafc; justify-content:flex-start; text-transform:none;" OnClick="@CloseMobileMenu">
                     Centro de Comando
                 </MudButton>
-                <MudButton Href="/guia-engrama-core" Color="Color.Inherit" FullWidth="true" Style="color:rgba(226,232,240,0.8); justify-content:flex-start; text-transform:none;" OnClick="@CloseMobileMenu">
+                <MudButton Href="/guia-engrama-core" Color="Color.Inherit" FullWidth="true"
+                           Style="color:rgba(226,232,240,0.8); justify-content:flex-start; text-transform:none;"
+                           OnClick="@CloseMobileMenu">
                     Estándar Engrama
                 </MudButton>
             </MudStack>
@@ -67,10 +73,8 @@
         {
             <ToolbarSuperior OnCloseTab="CloseCurrentTabAsync" />
 
-            <MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true"
-                     Class="ios-glass mx-4 mt-2 mb-4"
-                     Style="border-radius: 18px; overflow: hidden;"
-                     ActivePanelIndex="tabsSelectedIndex"
+            <MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" Class="ios-glass mx-4 mt-2 mb-4"
+                     Style="border-radius: 18px; overflow: hidden;" ActivePanelIndex="tabsSelectedIndex"
                      ActivePanelIndexChanged="OnTabChanged">
                 @foreach (var tab in tabsList)
                 {
@@ -81,36 +85,38 @@
                             </div>
                         </ChildContent>
                         <TabContent>
-                            <MudMenu ActivationEvent="@MouseEvent.RightClick" PositionAtCursor="true" AnchorOrigin="Origin.BottomCenter">
+                            <MudMenu ActivationEvent="@MouseEvent.RightClick" PositionAtCursor="true"
+                                     AnchorOrigin="Origin.BottomCenter">
                                 <ActivatorContent>
                                     <div class="d-flex align-center px-4 py-2" style="cursor: pointer; min-width: 120px;">
                                         <MudIcon Icon="@tab.Icono" Class="mr-2" Size="Size.Small" />
                                         <MudText Typo="Typo.body2" Style="white-space: nowrap;">@tab.Text</MudText>
                                         <span @onclick:stopPropagation="true">
-                                            <MudIconButton Icon="@Icons.Material.Rounded.Close"
-                                                           Size="Size.Small"
-                                                           Class="ml-2 pa-1"
-                                                           OnClick="@(() => CloseTabAsync(tab))" />
+                                            <MudIconButton Icon="@Icons.Material.Rounded.Close" Size="Size.Small"
+                                                           Class="ml-2 pa-1" OnClick="@(() => CloseTabAsync(tab))" />
                                         </span>
                                     </div>
                                 </ActivatorContent>
                                 <ChildContent>
-                                    <MudMenuItem Icon="@Icons.Material.Rounded.Close" OnClick="@(() => CloseTabAsync(tab))">Cerrar pestaña</MudMenuItem>
-                                    <MudMenuItem Icon="@Icons.Material.Rounded.CloseFullscreen" OnClick="@(() => CloseOtherTabsAsync(tab))">Cerrar las demás</MudMenuItem>
-                                    <MudMenuItem Icon="@Icons.Material.Rounded.DeleteSweep" OnClick="CloseAllTabsAsync" Disabled="@(tabsList.Count <= 1)">Cerrar todas</MudMenuItem>
-                                </ChildContent>
-                            </MudMenu>
-                        </TabContent>
-                    </MudTabPanel>
-                }
-            </MudTabs>
-        }
+                                    <MudMenuItem Icon="@Icons.Material.Rounded.Close" OnClick="@(() => CloseTabAsync(tab))">
+                                        Cerrar pestaña</MudMenuItem>
+                                        <MudMenuItem Icon="@Icons.Material.Rounded.CloseFullscreen"
+                                                     OnClick="@(() => CloseOtherTabsAsync(tab))">Cerrar las demás</MudMenuItem>
+                                        <MudMenuItem Icon="@Icons.Material.Rounded.DeleteSweep" OnClick="CloseAllTabsAsync"
+                                                     Disabled="@(tabsList.Count <= 1)">Cerrar todas</MudMenuItem>
+                                    </ChildContent>
+                                </MudMenu>
+                            </TabContent>
+                        </MudTabPanel>
+                    }
+                </MudTabs>
+            }
         else
-        {
-            @Body
-        }
-    </MudMainContent>
-</MudLayout>
+            {
+                @Body
+            }
+        </MudMainContent>
+    </MudLayout>
 
 @code {
     private bool _mobileMenuOpen = false;

@@ -314,6 +314,18 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
             return new Response<OfiaOperacionResult> { IsSuccess = true, Data = new OfiaOperacionResult(), Message = "Latido recibido." };
         }
 
+        public Task<Response<List<OfiaPropuestaPlanVersion>>> GetVersionesPlanAsync(DtoGetVersionesPlan dto) =>
+            Task.FromResult(new Response<List<OfiaPropuestaPlanVersion>> { IsSuccess = true, Data = new List<OfiaPropuestaPlanVersion>(), Message = "OK" });
+
+        public Task<Response<OfiaOperacionResult>> SolicitarIteracionPlanAsync(DtoSolicitarIteracionPlan dto) =>
+            Task.FromResult(Response<OfiaOperacionResult>.BadResult("Usa el motor Campus OFIA para iterar versiones.", new OfiaOperacionResult { bExito = false }));
+
+        public Task<Response<OfiaOperacionResult>> ActivarVersionPlanAsync(DtoActivarVersionPlan dto) =>
+            Task.FromResult(Response<OfiaOperacionResult>.BadResult("Usa el motor Campus OFIA para restaurar versiones.", new OfiaOperacionResult { bExito = false }));
+
+        public Task<Response<OfiaOperacionResult>> ResolverPruebasPatronAsync(DtoResolverPruebasPatron dto) =>
+            Task.FromResult(Response<OfiaOperacionResult>.BadResult("Usa el motor Campus OFIA para resolver pruebas.", new OfiaOperacionResult { bExito = false }));
+
         public async Task EmitirSnapshotTiempoRealAsync()
         {
             var snap = await ConstruirSnapshotInternoAsync(30);

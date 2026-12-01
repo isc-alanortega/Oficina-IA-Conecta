@@ -206,6 +206,104 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
             }
         }
 
+        public async Task<Response<List<OfiaPropuestaPlanVersion>>> GetVersionesPlanAsync(DtoGetVersionesPlan dto)
+        {
+            try
+            {
+                var list = await _campus.ObtenerVersionesPlanAsync(dto?.iIdPropuesta ?? 0);
+                return new Response<List<OfiaPropuestaPlanVersion>> { IsSuccess = true, Data = list, Message = "OK" };
+            }
+            catch (Exception ex)
+            {
+                return Response<List<OfiaPropuestaPlanVersion>>.BadResult(ex.Message, new List<OfiaPropuestaPlanVersion>());
+            }
+        }
+
+        public async Task<Response<OfiaOperacionResult>> SolicitarIteracionPlanAsync(DtoSolicitarIteracionPlan dto)
+        {
+            try
+            {
+                if (dto == null || dto.iIdPropuesta <= 0)
+                    return Response<OfiaOperacionResult>.BadResult("Solicitud inválida.", new OfiaOperacionResult { bExito = false });
+
+                var local = OfiaPcLocal.Id(_config);
+                var oficinaSol = dto.iIdOficinaSolicitante is 1 or 2 ? dto.iIdOficinaSolicitante : local;
+                var res = await _campus.SolicitarIteracionPlanAsync(
+                    dto.iIdPropuesta, dto.iVersionBase, oficinaSol, dto.nvchInstruccionCambio ?? string.Empty, dto.vchTokenPlano);
+
+                if (!res.Ok)
+                    return Response<OfiaOperacionResult>.BadResult(res.Mensaje, new OfiaOperacionResult { bExito = false });
+
+                await EmitirSnapshotTiempoRealAsync();
+                return new Response<OfiaOperacionResult>
+                {
+                    IsSuccess = true,
+                    Data = new OfiaOperacionResult { bExito = true, vchEstado = $"PLANEANDO_V{res.VersionDestino}" },
+                    Message = res.Mensaje
+                };
+            }
+            catch (Exception ex)
+            {
+                return Response<OfiaOperacionResult>.BadResult(ex.Message, new OfiaOperacionResult { bExito = false });
+            }
+        }
+
+        public async Task<Response<OfiaOperacionResult>> ActivarVersionPlanAsync(DtoActivarVersionPlan dto)
+        {
+            try
+            {
+                if (dto == null || dto.iIdPropuesta <= 0 || dto.iNumeroVersion <= 0)
+                    return Response<OfiaOperacionResult>.BadResult("Parámetros de versión inválidos.", new OfiaOperacionResult { bExito = false });
+
+                var res = await _campus.ActivarVersionPlanAsync(dto.iIdPropuesta, dto.iNumeroVersion, dto.vchTokenPlano);
+                if (!res.Ok)
+                    return Response<OfiaOperacionResult>.BadResult(res.Mensaje, new OfiaOperacionResult { bExito = false });
+
+                await EmitirSnapshotTiempoRealAsync();
+                return new Response<OfiaOperacionResult>
+                {
+                    IsSuccess = true,
+                    Data = new OfiaOperacionResult { bExito = true, vchEstado = $"ACTIVA_V{dto.iNumeroVersion}" },
+                    Message = res.Mensaje
+                };
+            }
+            catch (Exception ex)
+            {
+                return Response<OfiaOperacionResult>.BadResult(ex.Message, new OfiaOperacionResult { bExito = false });
+            }
+        }
+
+        public async Task<Response<OfiaOperacionResult>> ResolverPruebasPatronAsync(DtoResolverPruebasPatron dto)
+        {
+            try
+            {
+                if (dto == null || dto.iIdPropuesta <= 0)
+                    return Response<OfiaOperacionResult>.BadResult("Solicitud inválida.", new OfiaOperacionResult { bExito = false });
+
+                var res = await _campus.ResolverPruebasPatronAsync(
+                    dto.iIdPropuesta,
+                    dto.bAprobarCierre,
+                    dto.vchTipoIncidencia ?? "PRUEBAS",
+                    dto.nvchDetalleIncidencia ?? string.Empty,
+                    dto.vchTokenPlano);
+
+                if (!res.Ok)
+                    return Response<OfiaOperacionResult>.BadResult(res.Mensaje, new OfiaOperacionResult { bExito = false });
+
+                await EmitirSnapshotTiempoRealAsync();
+                return new Response<OfiaOperacionResult>
+                {
+                    IsSuccess = true,
+                    Data = new OfiaOperacionResult { bExito = true, vchEstado = res.NuevoEstatus },
+                    Message = res.Mensaje
+                };
+            }
+            catch (Exception ex)
+            {
+                return Response<OfiaOperacionResult>.BadResult(ex.Message, new OfiaOperacionResult { bExito = false });
+            }
+        }
+
         public async Task<Response<OfiaPropuesta>> ReclamarTrabajoBridgeAsync(DtoBridgeLatido dto)
         {
             var oficinaReclamo = dto?.iIdOficina > 0 ? dto.iIdOficina : 2;
@@ -313,6 +411,7 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
             {
                 "APROBADO_EN_COLA" or "APROBAR" => "APROBADO_EN_COLA",
                 "RECHAZADO" or "RECHAZAR" => "RECHAZADO",
+                "PLANEANDO" or "REPLANEAR" => "PLANEANDO",
                 _ => "POSPUESTO"
             };
         }

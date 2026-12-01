@@ -22,6 +22,7 @@
 		<Compile Include="..\..\cursor\api\OfiaCampusSyncHostedService.cs" Link="Cursor\OfiaCampusSyncHostedService.cs" />
 		<Compile Include="..\..\cursor\api\OfiaCampusPatrolHostedService.cs" Link="Cursor\OfiaCampusPatrolHostedService.cs" />
 		<Compile Include="..\..\cursor\api\OfiaPlanMaestro.cs" Link="Cursor\OfiaPlanMaestro.cs" />
+		<Compile Include="..\..\cursor\api\OfiaPlanVersionStore.cs" Link="Cursor\OfiaPlanVersionStore.cs" />
 		<Compile Include="..\..\cursor\api\OfiaOrdenPlanHostedService.cs" Link="Cursor\OfiaOrdenPlanHostedService.cs" />
 		<Compile Include="..\..\cursor\api\OfiaEjecucionQaHostedService.cs" Link="Cursor\OfiaEjecucionQaHostedService.cs" />
 	</ItemGroup>
