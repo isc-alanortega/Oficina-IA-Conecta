@@ -34,6 +34,12 @@ BEGIN
     FROM OFIA.PropuestaPlanVersion;
 END
 
+DECLARE @qaHash VARCHAR(60) = CONCAT(
+    CAST((SELECT COUNT(*) FROM OFIA.Mensaje WHERE iIdPropuesta IS NOT NULL AND nvchTexto LIKE N'[[]QA1|%') AS VARCHAR(20)), ':',
+    CAST(ISNULL((SELECT MAX(iIdMensaje) FROM OFIA.Mensaje WHERE iIdPropuesta IS NOT NULL AND nvchTexto LIKE N'[[]QA1|%'), 0) AS VARCHAR(20)), ':',
+    CAST(ISNULL((SELECT SUM(CAST(bLeido AS INT)) FROM OFIA.Mensaje WHERE iIdPropuesta IS NOT NULL AND nvchTexto LIKE N'[[]QA1|%'), 0) AS VARCHAR(20))
+);
+
 SELECT CONCAT(
     CAST((SELECT COUNT(*) FROM OFIA.Oficina) AS varchar(20)), '|',
     ISNULL(CONVERT(varchar(23), (SELECT MAX(dtUltimoLatido) FROM OFIA.Oficina), 121), ''), '|',
@@ -44,6 +50,7 @@ SELECT CONCAT(
     ISNULL(CONVERT(varchar(23), (SELECT MAX(ISNULL(dtFinEjecucion, ISNULL(dtDecisionPatron, dtCreacion))) FROM OFIA.Propuesta), 121), ''), '|',
     CAST(ISNULL((SELECT CHECKSUM_AGG(BINARY_CHECKSUM(iIdPropuesta, vchEstatus, bCompilacionExitosa, LEN(ISNULL(nvchPlanMaestroMarkdown, N'')), CHECKSUM(LEFT(ISNULL(nvchRutaArchivoPlan, N''), 240)), CHECKSUM(LEFT(ISNULL(nvchNotaPatron, N''), 300)))) FROM OFIA.Propuesta), 0) AS varchar(20)), '|',
     @verHash, '|',
+    @qaHash, '|',
     CAST((SELECT COUNT(*) FROM OFIA.OficinaCorreo) AS varchar(20)))";
             await using var conn = new SqlConnection(cs);
             await conn.OpenAsync();
@@ -762,6 +769,7 @@ CROSS APPLY (
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'PLANEANDO') THEN 'SALA_JUNTAS'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'VALIDANDO_QA') THEN 'ZONA_QA'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus IN ('APROBADO_EN_COLA','PROGRAMANDO_WORKTREE','CORRIGIENDO_ERRORES')) THEN 'CUBICULO'
+            WHEN EXISTS (SELECT 1 FROM OFIA.Mensaje m WHERE m.iIdAgenteDestino = a.iIdAgente AND m.iIdPropuesta IS NOT NULL AND m.bLeido = 0 AND m.nvchTexto LIKE N'[QA1|Q|%') THEN 'OFICINA_PATRON'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus IN ('PENDIENTE_FIRMA_PATRON','ENTREGANDO_REPORTE','EN_REVISION_PATRON')) THEN 'OFICINA_PATRON'
             ELSE 'SALA_VIDEOJUEGOS'
         END AS zona,
@@ -772,6 +780,7 @@ CROSS APPLY (
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'VALIDANDO_QA') THEN 'QA_TESTING'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'CORRIGIENDO_ERRORES') THEN 'FIXING'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus IN ('APROBADO_EN_COLA','PROGRAMANDO_WORKTREE')) THEN 'BUILDING'
+            WHEN EXISTS (SELECT 1 FROM OFIA.Mensaje m WHERE m.iIdAgenteDestino = a.iIdAgente AND m.iIdPropuesta IS NOT NULL AND m.bLeido = 0 AND m.nvchTexto LIKE N'[QA1|Q|%') THEN 'WAITING_APPROVAL'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus IN ('PENDIENTE_FIRMA_PATRON','ENTREGANDO_REPORTE','EN_REVISION_PATRON')) THEN 'WAITING_APPROVAL'
             ELSE 'PLAYING_GAMES'
         END AS anim,
@@ -782,6 +791,7 @@ CROSS APPLY (
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'VALIDANDO_QA') THEN N'Validando cambios junto al Inspector QA.'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'CORRIGIENDO_ERRORES') THEN N'Corrigiendo en su escritorio los hallazgos detectados.'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus IN ('APROBADO_EN_COLA','PROGRAMANDO_WORKTREE')) THEN N'Programando en su escritorio sobre un worktree aislado.'
+            WHEN EXISTS (SELECT 1 FROM OFIA.Mensaje m WHERE m.iIdAgenteDestino = a.iIdAgente AND m.iIdPropuesta IS NOT NULL AND m.bLeido = 0 AND m.nvchTexto LIKE N'[QA1|Q|%') THEN N'Revisando código y BD en solo lectura para responder tu consulta sin tocar el desarrollo.'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'ENTREGANDO_REPORTE') THEN N'Entregando tarea validada por QA en oficina de Dirección.'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'EN_REVISION_PATRON') THEN N'Atento en Dirección mientras pruebas el SQL y el desarrollo antes de cerrar el caso.'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'PENDIENTE_FIRMA_PATRON') THEN N'Esperando tu firma frente al escritorio de Dirección.'

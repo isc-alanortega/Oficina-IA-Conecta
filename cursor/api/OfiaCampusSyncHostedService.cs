@@ -36,14 +36,22 @@ namespace OficinaIA.API.Services
             await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
             var oficina = OfiaPcLocal.Id(_config);
             _log.LogInformation("Sync OFIA en la oficina local {Oficina}.", oficina);
+            var rutasMagSincronizadas = false;
 
             while (!stoppingToken.IsCancellationRequested)
             {
                 try
                 {
                     await _store.LatidoLocalAsync(oficina, Environment.MachineName);
+                    await OfiaConsultaAgenteService.ProcesarConsultasPendientesAsync(_config, _store, EmitirAsync, stoppingToken);
                     if (await _store.RefrescarSiCambioAsync())
                         await EmitirAsync();
+
+                    if (oficina == 2 && !rutasMagSincronizadas)
+                    {
+                        rutasMagSincronizadas = true;
+                        await _store.AutodetectarRutasMagdalenoSiAplicaAsync(oficina);
+                    }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

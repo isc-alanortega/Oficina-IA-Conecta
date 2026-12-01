@@ -808,6 +808,218 @@ h1, h2, h3, h4, h5, h6, .ios-title {
     -webkit-backdrop-filter: blur(22px) saturate(185%);
 }
 
+/* Módulo Q&A Read-Only (Consultas Rápidas al Agente sin Reprogramar) */
+.ios-qa-chip {
+    appearance: none;
+    border: 1px solid rgba(56, 189, 248, 0.30);
+    background: rgba(14, 28, 48, 0.68);
+    color: #bae6fd;
+    font-family: var(--ios-font);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.ios-qa-chip:hover {
+    background: rgba(14, 165, 233, 0.22);
+    border-color: rgba(125, 211, 252, 0.65);
+    color: #f0f9ff;
+    transform: translateY(-1px);
+}
+
+.ios-qa-chip.active {
+    background: rgba(10, 132, 255, 0.30);
+    border-color: rgba(96, 165, 250, 0.85);
+    color: #ffffff;
+}
+
+.ios-qa-thread {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 12px;
+    max-height: 440px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.ios-qa-card {
+    border-radius: 14px;
+    background: rgba(8, 15, 30, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.20);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ios-qa-question {
+    padding: 8px 11px;
+    border-radius: 10px;
+    background: rgba(10, 132, 255, 0.14);
+    border-left: 3px solid #38bdf8;
+    color: #f1f5f9;
+    font-size: 12.5px;
+    line-height: 1.48;
+    white-space: pre-wrap;
+}
+
+.ios-qa-answer {
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(52, 211, 153, 0.24);
+    color: #e2e8f0;
+    font-size: 12.5px;
+    line-height: 1.55;
+}
+
+.ios-qa-prose {
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.ios-qa-pending {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: rgba(56, 189, 248, 0.10);
+    border: 1px dashed rgba(56, 189, 248, 0.42);
+    color: #bae6fd;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+/* Dropzone Multimodal Ctrl+V / Drag & Drop y Visor Lightbox iOS 18 */
+.ios-dropzone {
+    position: relative;
+    border-radius: 13px;
+    transition: box-shadow 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.ios-dropzone-over {
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.82), 0 8px 26px rgba(14, 165, 233, 0.25);
+    background: rgba(14, 165, 233, 0.08);
+}
+
+.ios-attach-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.ios-attach-thumb-wrap {
+    position: relative;
+    width: 68px;
+    height: 68px;
+    border-radius: 11px;
+    overflow: hidden;
+    border: 1px solid rgba(125, 211, 252, 0.42);
+    background: rgba(8, 15, 30, 0.85);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32);
+    flex-shrink: 0;
+}
+
+.ios-attach-thumb-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    cursor: zoom-in;
+    display: block;
+}
+
+.ios-attach-remove {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 19px;
+    height: 19px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: rgba(15, 23, 42, 0.88);
+    color: #f8fafc;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+}
+
+.ios-attach-remove:hover {
+    background: rgba(239, 68, 68, 0.92);
+}
+
+.ios-attach-size {
+    position: absolute;
+    bottom: 2px;
+    left: 3px;
+    right: 3px;
+    font-size: 9px;
+    font-weight: 600;
+    color: #e2e8f0;
+    background: rgba(8, 15, 30, 0.78);
+    border-radius: 5px;
+    padding: 1px 4px;
+    text-align: center;
+    pointer-events: none;
+}
+
+.ios-chat-gallery {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 7px;
+}
+
+.ios-chat-img {
+    width: 112px;
+    height: 78px;
+    object-fit: cover;
+    border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.32);
+    background: rgba(8, 15, 30, 0.75);
+    cursor: zoom-in;
+    transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.ios-chat-img:hover {
+    transform: scale(1.03);
+    border-color: rgba(56, 189, 248, 0.80);
+}
+
+.ios-lightbox-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(6, 11, 22, 0.86);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+.ios-lightbox-img {
+    max-width: min(94vw, 1380px);
+    max-height: 82vh;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    object-fit: contain;
+}
+
 /* Viewport 3D adaptable y controles flotantes iOS */
 .ios-viewport-frame {
     position: relative;

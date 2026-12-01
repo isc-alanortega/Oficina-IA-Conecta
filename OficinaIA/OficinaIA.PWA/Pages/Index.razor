@@ -587,9 +587,12 @@
                                                   Placeholder="Ej. Revisión de cambios locales o nuevo módulo" Variant="Variant.Outlined"
                                                   Margin="Margin.Dense" />
 
-                                    <MudTextField @bind-Value="_ordenForm.nvchInstruccion" Label="Descripción detallada del requerimiento"
-                                                  Lines="4" Placeholder="Describe qué necesitas analizar, diseñar o programar..."
-                                                  Variant="Variant.Outlined" />
+                                    <div class="ios-dropzone" data-ofia-slot="ORDEN">
+                                        <MudTextField @bind-Value="_ordenForm.nvchInstruccion" Label="Descripción detallada del requerimiento (puedes pegar capturas con Ctrl+V)"
+                                                      Lines="4" Placeholder="Describe qué necesitas analizar, diseñar o programar, o pega una captura con Ctrl+V..."
+                                                      Variant="Variant.Outlined" />
+                                        @RenderBarraAdjuntos("ORDEN", _ordenForm.Adjuntos)
+                                    </div>
 
                                     <MudSelect T="string" @bind-Value="_ordenForm.vchModalidad" Label="Modalidad de ejecución"
                                                Variant="Variant.Outlined" Margin="Margin.Dense">
@@ -664,6 +667,17 @@
                                         </DialogActions>
                                     </MudDialog>
 
+@if (!string.IsNullOrWhiteSpace(_urlLightboxAbierto))
+{
+    <div class="ios-lightbox-backdrop" @onclick="@(() => _urlLightboxAbierto = "")">
+        <div class="d-flex align-center justify-space-between mb-3" style="width:min(94vw, 1380px); color:#f8fafc;" @onclick:stopPropagation="true">
+            <span style="font-size:13px; font-weight:600;">@_tituloLightboxAbierto</span>
+            <button type="button" class="ios-btn ios-btn-sm" @onclick="@(() => _urlLightboxAbierto = "")">Cerrar Visor</button>
+        </div>
+        <img class="ios-lightbox-img" src="@_urlLightboxAbierto" alt="Captura adjunta" @onclick:stopPropagation="true" />
+    </div>
+}
+
 @code {
     private HubConnection? _hubConnection;
     private DotNetObjectReference<Index>? _dotNetRef;
@@ -694,8 +708,17 @@
     private bool _operandoVersion;
     private readonly Dictionary<int, int> _versionVistaPorPropuesta = new();
     private bool _mostrarReaperturaCerrada;
+    private bool _mostrarConsultaCerrada;
+    private string _modoMesaUatBandeja = "CONSULTA";
+    private string _categoriaConsultaBandeja = "ACCESO";
+    private string _preguntaAgenteBandeja = "";
     private string _tipoIncidenciaPruebas = "SQL";
     private string _detalleIncidenciaPruebas = "";
+    private readonly List<OfiaAdjuntoInput> _adjuntosConsulta = new();
+    private readonly List<OfiaAdjuntoInput> _adjuntosIncidencia = new();
+    private readonly List<OfiaAdjuntoInput> _adjuntosIteracion = new();
+    private string _urlLightboxAbierto = "";
+    private string _tituloLightboxAbierto = "";
 
     private bool _mostrarInspectorAgente;
     private OfiaAgenteEstado? _agenteSeleccionado;
@@ -1102,9 +1125,12 @@ filtradas.FirstOrDefault();
                                                 }
                                             </div>
 
-                                            <textarea class="ios-textarea mt-2" rows="4"
-                                                      placeholder="Describe los cambios arquitectónicos, ajustes de tablas, pantallas o módulos que deseas modificar en el Plan Maestro..."
-                                                      @bind="_instruccionIteracionPlan"></textarea>
+                                            <div class="ios-dropzone mt-2" data-ofia-slot="ITERACION">
+                                                <textarea class="ios-textarea" rows="4"
+                                                          placeholder="Describe los cambios arquitectónicos, ajustes de tablas, pantallas o módulos que deseas modificar en el Plan Maestro (puedes pegar capturas con Ctrl+V o arrastrarlas aquí)..."
+                                                          @bind="_instruccionIteracionPlan"></textarea>
+                                                @RenderBarraAdjuntos("ITERACION", _adjuntosIteracion)
+                                            </div>
 
                                             <div class="d-flex flex-wrap align-center justify-space-between mt-3" style="gap:8px;">
                                                 <button type="button" class="ios-btn ios-btn-xs"
@@ -1141,7 +1167,7 @@ filtradas.FirstOrDefault();
                                                 Mesa de Pruebas de Dirección — Agente en Guardia
                                             </div>
                                             <div style="font-size:12.5px; color:rgba(226,232,240,0.88); margin-top:2px;">
-                                                <strong>@LimpiarEmojis(seleccionada.nvchNombreAgente)</strong> permanece en tu oficina sin cerrar el caso ni ir a la Sala Recreativa hasta que ejecutes el SQL, pruebes el desarrollo y confirmes que no hay errores.
+                                                <strong>@LimpiarEmojis(seleccionada.nvchNombreAgente)</strong> permanece en tu oficina sin cerrar el caso ni ir a la Sala Recreativa. Pregúntale cualquier duda en solo lectura o reporta errores si requiere reprogramar.
                                             </div>
                                         </div>
                                         <div class="d-flex flex-wrap align-center" style="gap:6px;">
@@ -1162,35 +1188,100 @@ filtradas.FirstOrDefault();
                                         </div>
                                     </div>
 
-                                    <div class="d-flex flex-wrap align-center mt-3 mb-2" style="gap:6px;">
-                                        <span style="font-size:11.5px; color:rgba(203,213,225,0.85);">Si surgió algún error al probar:</span>
-                                        @foreach (var catInc in TiposIncidenciaPruebas)
-                                        {
+                                    <div class="d-flex flex-wrap align-center justify-space-between mt-3 mb-3" style="gap:8px;">
+                                        <div class="ios-segmented">
                                             <button type="button"
-                                                    class="ios-seg-btn @(_tipoIncidenciaPruebas == catInc.Codigo ? "active" : "")"
-                                                    style="padding:4px 10px; font-size:11.5px; border-radius:8px;"
-                                                    @onclick="@(() => _tipoIncidenciaPruebas = catInc.Codigo)">
-                                                @catInc.Etiqueta
+                                                    class="ios-seg-btn @(_modoMesaUatBandeja == "CONSULTA" ? "active" : "")"
+                                                    @onclick="@(() => _modoMesaUatBandeja = "CONSULTA")">
+                                                Consultar Duda (Sin Reprogramar)
                                             </button>
+                                            <button type="button"
+                                                    class="ios-seg-btn @(_modoMesaUatBandeja == "INCIDENCIA" ? "active" : "")"
+                                                    @onclick="@(() => _modoMesaUatBandeja = "INCIDENCIA")">
+                                                Reportar Error (Devolver a Programar)
+                                            </button>
+                                        </div>
+                                        @if (seleccionada.Consultas != null && seleccionada.Consultas.Count > 0)
+                                        {
+                                            <span class="ios-pill" style="font-size:10.5px; border-color:rgba(56,189,248,0.45); color:#bae6fd;">
+                                                @seleccionada.Consultas.Count @(seleccionada.Consultas.Count == 1 ? "consulta respondida" : "consultas en este folio")
+                                            </span>
                                         }
                                     </div>
 
-                                    <textarea class="ios-textarea" rows="3" style="font-family:var(--ios-mono); font-size:12px;"
-                                              placeholder="Si falló algo al probar (ej. error de SQL Server, excepción en consola o detalle visual), pégalo aquí para devolverlo al agente..."
-                                              @bind="_detalleIncidenciaPruebas"></textarea>
+                                    @if (_modoMesaUatBandeja == "CONSULTA")
+                                    {
+                                        <div style="font-size:11.5px; color:rgba(186,230,253,0.88); margin-bottom:7px;">
+                                            Selecciona una plantilla rápida o escribe tu pregunta (el agente inspecciona su código y BD en solo lectura sin tocar archivos ni cambiar el estatus):
+                                        </div>
+                                        <div class="d-flex flex-wrap align-center mb-2" style="gap:6px;">
+                                            @foreach (var tpl in PlantillasConsultaPruebas)
+                                            {
+                                                <button type="button"
+                                                        class="ios-qa-chip @(_categoriaConsultaBandeja == tpl.Codigo ? "active" : "")"
+                                                        @onclick="@(() => AplicarPlantillaConsultaBandeja(tpl.Codigo, tpl.Pregunta))">
+                                                    @tpl.Etiqueta
+                                                </button>
+                                            }
+                                        </div>
 
-                                    <div class="d-flex flex-wrap align-center justify-space-between mt-3" style="gap:8px;">
-                                        <button type="button" class="ios-btn ios-btn-warning"
-                                                disabled="@_operandoVersion"
-                                                @onclick="@(() => ResolverPruebasBandejaAsync(seleccionada, false))">
-                                            Devolver al Agente para Corregir
-                                        </button>
-                                        <button type="button" class="ios-btn ios-btn-success"
-                                                disabled="@_operandoVersion"
-                                                @onclick="@(() => ResolverPruebasBandejaAsync(seleccionada, true))">
-                                            Confirmar 100% Probado y Cerrar Caso
-                                        </button>
-                                    </div>
+                                        <div class="ios-dropzone" data-ofia-slot="CONSULTA">
+                                            <textarea class="ios-textarea" rows="3"
+                                                      placeholder="Escribe tu duda o pega aquí con Ctrl+V cualquier captura de pantalla para que el agente la analice como en un chat con Antigravity (sin reprogramar)..."
+                                                      @bind="_preguntaAgenteBandeja"></textarea>
+                                            @RenderBarraAdjuntos("CONSULTA", _adjuntosConsulta)
+                                        </div>
+
+                                        <div class="d-flex flex-wrap align-center justify-space-between mt-3" style="gap:8px;">
+                                            <button type="button" class="ios-btn ios-btn-primary"
+                                                    disabled="@(_operandoVersion || seleccionada.bConsultaEnCurso)"
+                                                    @onclick="@(() => EnviarConsultaAgenteBandejaAsync(seleccionada))">
+                                                @(seleccionada.bConsultaEnCurso ? "El agente está redactando la respuesta..." : "Preguntar al Agente (Solo Respuesta)")
+                                            </button>
+                                            <button type="button" class="ios-btn ios-btn-success"
+                                                    disabled="@_operandoVersion"
+                                                    @onclick="@(() => ResolverPruebasBandejaAsync(seleccionada, true))">
+                                                Confirmar 100% Probado y Cerrar Caso
+                                            </button>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="d-flex flex-wrap align-center mb-2" style="gap:6px;">
+                                            <span style="font-size:11.5px; color:rgba(203,213,225,0.85);">Si surgió algún error real al probar:</span>
+                                            @foreach (var catInc in TiposIncidenciaPruebas)
+                                            {
+                                                <button type="button"
+                                                        class="ios-seg-btn @(_tipoIncidenciaPruebas == catInc.Codigo ? "active" : "")"
+                                                        style="padding:4px 10px; font-size:11.5px; border-radius:8px;"
+                                                        @onclick="@(() => _tipoIncidenciaPruebas = catInc.Codigo)">
+                                                    @catInc.Etiqueta
+                                                </button>
+                                            }
+                                        </div>
+
+                                        <div class="ios-dropzone" data-ofia-slot="INCIDENCIA">
+                                            <textarea class="ios-textarea" rows="3" style="font-family:var(--ios-mono); font-size:12px;"
+                                                      placeholder="Pega el error de SQL Server, excepción en consola o pega con Ctrl+V la captura del fallo para devolverlo al agente a reprogramar..."
+                                                      @bind="_detalleIncidenciaPruebas"></textarea>
+                                            @RenderBarraAdjuntos("INCIDENCIA", _adjuntosIncidencia)
+                                        </div>
+
+                                        <div class="d-flex flex-wrap align-center justify-space-between mt-3" style="gap:8px;">
+                                            <button type="button" class="ios-btn ios-btn-warning"
+                                                    disabled="@_operandoVersion"
+                                                    @onclick="@(() => ResolverPruebasBandejaAsync(seleccionada, false))">
+                                                Devolver al Agente para Corregir
+                                            </button>
+                                            <button type="button" class="ios-btn ios-btn-success"
+                                                    disabled="@_operandoVersion"
+                                                    @onclick="@(() => ResolverPruebasBandejaAsync(seleccionada, true))">
+                                                Confirmar 100% Probado y Cerrar Caso
+                                            </button>
+                                        </div>
+                                    }
+
+                                    @RenderHiloConsultasAgente(seleccionada)
                                 </div>
                             }
                             else if (seleccionada.vchEstatus is "COMPLETADO" or "COMPILADO_LISTO" or "APLICADO_MERGE")
@@ -1198,13 +1289,51 @@ filtradas.FirstOrDefault();
                                 <div class="d-flex flex-wrap align-center justify-space-between mt-4 pt-3"
                                      style="gap:8px; border-top:1px solid rgba(255,255,255,0.08);">
                                     <span style="font-size:12px; color:rgba(226,232,240,0.78);">
-                                        ¿Encontraste un error al ejecutar el script SQL o probar después del cierre? Puedes reabrir el caso para que el agente regrese a corregirlo.
+                                        ¿Tienes una duda sobre este caso cerrado o detectaste un error posterior? Consulta en solo lectura o reabre la tarea.
                                     </span>
-                                    <button type="button" class="ios-btn ios-btn-warning ios-btn-sm"
-                                            @onclick="@(() => _mostrarReaperturaCerrada = !_mostrarReaperturaCerrada)">
-                                        @(_mostrarReaperturaCerrada ? "Ocultar Consola" : "Reabrir por Error en Pruebas")
-                                    </button>
+                                    <div class="d-flex flex-wrap align-center" style="gap:6px;">
+                                        <button type="button" class="ios-btn ios-btn-sm"
+                                                @onclick="@(() => { _mostrarConsultaCerrada = !_mostrarConsultaCerrada; if (_mostrarConsultaCerrada) _mostrarReaperturaCerrada = false; })">
+                                            @(_mostrarConsultaCerrada ? "Ocultar Consulta" : "Consultar Duda (Sin Reabrir)")
+                                        </button>
+                                        <button type="button" class="ios-btn ios-btn-warning ios-btn-sm"
+                                                @onclick="@(() => { _mostrarReaperturaCerrada = !_mostrarReaperturaCerrada; if (_mostrarReaperturaCerrada) _mostrarConsultaCerrada = false; })">
+                                            @(_mostrarReaperturaCerrada ? "Ocultar Consola" : "Reabrir por Error en Pruebas")
+                                        </button>
+                                    </div>
                                 </div>
+
+                                @if (_mostrarConsultaCerrada)
+                                {
+                                    <div class="ios-uat-gate">
+                                        <div class="d-flex flex-wrap align-center mb-2" style="gap:6px;">
+                                            @foreach (var tpl in PlantillasConsultaPruebas)
+                                            {
+                                                <button type="button"
+                                                        class="ios-qa-chip @(_categoriaConsultaBandeja == tpl.Codigo ? "active" : "")"
+                                                        @onclick="@(() => AplicarPlantillaConsultaBandeja(tpl.Codigo, tpl.Pregunta))">
+                                                    @tpl.Etiqueta
+                                                </button>
+                                            }
+                                        </div>
+                                        <div class="ios-dropzone" data-ofia-slot="CONSULTA">
+                                            <textarea class="ios-textarea" rows="3"
+                                                      placeholder="Escribe tu duda o pega con Ctrl+V una captura de pantalla (no reabre el caso ni modifica el código)..."
+                                                      @bind="_preguntaAgenteBandeja"></textarea>
+                                            @RenderBarraAdjuntos("CONSULTA", _adjuntosConsulta)
+                                        </div>
+                                        <div class="d-flex justify-end mt-3" style="gap:8px;">
+                                            <button type="button" class="ios-btn ios-btn-sm" @onclick="@(() => _mostrarConsultaCerrada = false)">Cerrar</button>
+                                            <button type="button" class="ios-btn ios-btn-primary ios-btn-sm"
+                                                    disabled="@(_operandoVersion || seleccionada.bConsultaEnCurso)"
+                                                    @onclick="@(() => EnviarConsultaAgenteBandejaAsync(seleccionada))">
+                                                @(seleccionada.bConsultaEnCurso ? "Respondiendo..." : "Preguntar al Agente (Solo Respuesta)")
+                                            </button>
+                                        </div>
+                                    </div>
+                                }
+
+                                @RenderHiloConsultasAgente(seleccionada)
 
                                 @if (_mostrarReaperturaCerrada)
                                 {
@@ -1221,9 +1350,12 @@ filtradas.FirstOrDefault();
                                                 </button>
                                             }
                                         </div>
-                                        <textarea class="ios-textarea" rows="3" style="font-family:var(--ios-mono); font-size:12px;"
-                                                  placeholder="Pega el error exacto de SQL Server, compilación o comportamiento que debe corregir el agente en su Worktree..."
-                                                  @bind="_detalleIncidenciaPruebas"></textarea>
+                                        <div class="ios-dropzone" data-ofia-slot="INCIDENCIA">
+                                            <textarea class="ios-textarea" rows="3" style="font-family:var(--ios-mono); font-size:12px;"
+                                                      placeholder="Pega el error exacto o pega con Ctrl+V la captura de pantalla del problema que debe corregir el agente en su Worktree..."
+                                                      @bind="_detalleIncidenciaPruebas"></textarea>
+                                            @RenderBarraAdjuntos("INCIDENCIA", _adjuntosIncidencia)
+                                        </div>
                                         <div class="d-flex justify-end mt-3" style="gap:8px;">
                                             <button type="button" class="ios-btn ios-btn-sm" @onclick="@(() => _mostrarReaperturaCerrada = false)">Cancelar</button>
                                             <button type="button" class="ios-btn ios-btn-warning ios-btn-sm"
@@ -1262,9 +1394,12 @@ filtradas.FirstOrDefault();
                                 @if (_mostrarReaperturaCerrada)
                                 {
                                     <div class="ios-uat-gate" style="border-color:rgba(255,159,10,0.45);">
-                                        <textarea class="ios-textarea" rows="3" style="font-family:var(--ios-mono); font-size:12px;"
-                                                  placeholder="Indica el error puntual de SQL, compilación o pantalla a corregir en el Worktree..."
-                                                  @bind="_detalleIncidenciaPruebas"></textarea>
+                                        <div class="ios-dropzone" data-ofia-slot="INCIDENCIA">
+                                            <textarea class="ios-textarea" rows="3" style="font-family:var(--ios-mono); font-size:12px;"
+                                                      placeholder="Indica el error puntual o pega con Ctrl+V la captura de pantalla a corregir en el Worktree..."
+                                                      @bind="_detalleIncidenciaPruebas"></textarea>
+                                            @RenderBarraAdjuntos("INCIDENCIA", _adjuntosIncidencia)
+                                        </div>
                                         <div class="d-flex justify-end mt-3" style="gap:8px;">
                                             <button type="button" class="ios-btn ios-btn-sm" @onclick="@(() => _mostrarReaperturaCerrada = false)">Cancelar</button>
                                             <button type="button" class="ios-btn ios-btn-warning ios-btn-sm"
@@ -1282,9 +1417,12 @@ filtradas.FirstOrDefault();
                                         <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#7dd3fc; margin-bottom:6px;">
                                             Iterar Plan Maestro hacia Versión v@(siguienteVersion)
                                         </div>
-                                        <textarea class="ios-textarea" rows="4"
-                                                  placeholder="Describe las correcciones al Plan Maestro antes de volver a ejecutar..."
-                                                  @bind="_instruccionIteracionPlan"></textarea>
+                                        <div class="ios-dropzone" data-ofia-slot="ITERACION">
+                                            <textarea class="ios-textarea" rows="4"
+                                                      placeholder="Describe las correcciones al Plan Maestro o pega capturas con Ctrl+V antes de volver a ejecutar..."
+                                                      @bind="_instruccionIteracionPlan"></textarea>
+                                            @RenderBarraAdjuntos("ITERACION", _adjuntosIteracion)
+                                        </div>
                                         <div class="d-flex justify-end mt-3" style="gap:8px;">
                                             <button type="button" class="ios-btn ios-btn-sm" @onclick="@(() => _mostrarCompositorIteracion = false)">Cancelar</button>
                                             <button type="button" class="ios-btn ios-btn-primary ios-btn-sm"
@@ -1380,13 +1518,14 @@ filtradas.FirstOrDefault();
                                     Resumen Ejecutivo · Versión v@(versionMostrada.iNumeroVersion) @(versionMostrada.bActivo ? "(Activa)" : "(Histórica)")
                                 </div>
                                 <div style="font-size:13.5px; line-height:1.62; color:#f1f5f9; white-space:pre-line;">
-                                    @LimpiarEmojis(string.IsNullOrWhiteSpace(versionMostrada.nvchResumenEjecutivo) ? seleccionada.nvchResumenEjecutivo : versionMostrada.nvchResumenEjecutivo)
+                                    @LimpiarEmojis(LimpiarEtiquetasInternas(string.IsNullOrWhiteSpace(versionMostrada.nvchResumenEjecutivo) ? seleccionada.nvchResumenEjecutivo : versionMostrada.nvchResumenEjecutivo))
                                 </div>
+                                @RenderGaleriaFolio(seleccionada.vchFolio, seleccionada.ArchivosAdjuntos)
                                 @if (!string.IsNullOrWhiteSpace(seleccionada.nvchNotaPatron))
                                 {
                                     <div class="mt-3 pt-2"
                                          style="border-top:1px solid rgba(255,255,255,0.08); font-size:12.5px; color:#fde68a;">
-                                        <strong>Nota Operativa Worktree:</strong> @LimpiarEmojis(seleccionada.nvchNotaPatron)
+                                        <strong>Nota Operativa Worktree:</strong> @LimpiarEmojis(LimpiarEtiquetasInternas(seleccionada.nvchNotaPatron))
                                     </div>
                                 }
                             </div>
@@ -1736,9 +1875,9 @@ StringComparison.OrdinalIgnoreCase));
 
     private async Task SolicitarIteracionBandejaAsync(OfiaPropuesta p)
     {
-        if (string.IsNullOrWhiteSpace(_instruccionIteracionPlan) || _instruccionIteracionPlan.Trim().Length < 8)
+        if ((string.IsNullOrWhiteSpace(_instruccionIteracionPlan) || _instruccionIteracionPlan.Trim().Length < 4) && _adjuntosIteracion.Count == 0)
         {
-            Snackbar.Add("Escribe con detalle qué ajustes deseas aplicar para crear la nueva versión del plan.", Severity.Warning);
+            Snackbar.Add("Escribe los ajustes deseados o pega una captura (Ctrl+V) para crear la nueva versión del plan.", Severity.Warning);
             return;
         }
 
@@ -1750,10 +1889,12 @@ StringComparison.OrdinalIgnoreCase));
                 iIdPropuesta = p.iIdPropuesta,
                 iVersionBase = _versionBaseIteracion > 0 ? _versionBaseIteracion : Math.Max(1, p.iVersionActiva),
                 iIdOficinaSolicitante = OficinaLocalDefault,
-                nvchInstruccionCambio = _instruccionIteracionPlan.Trim()
+                nvchInstruccionCambio = _instruccionIteracionPlan.Trim(),
+                Adjuntos = _adjuntosIteracion.ToList()
             });
 
             _instruccionIteracionPlan = "";
+            _adjuntosIteracion.Clear();
             _mostrarCompositorIteracion = false;
             _versionVistaPorPropuesta.Remove(p.iIdPropuesta);
             await Main.PostGetEstadoAsync();
@@ -1825,11 +1966,160 @@ StringComparison.OrdinalIgnoreCase));
         ("LOGICA", "Lógica de Negocio")
     };
 
+    private static readonly (string Codigo, string Etiqueta, string Pregunta)[] PlantillasConsultaPruebas =
+    {
+        ("ACCESO", "Credenciales y semilla SQL", "¿Con qué usuario, rol o credenciales ingreso para probar? Si la tabla de usuarios está vacía o falta un SuperAdmin inicial, dame el bloque SQL INSERT de semilla con el hash exacto que espera el código."),
+        ("GUIA", "Guía de prueba paso a paso", "Dame los pasos exactos en orden (rutas, botones y flujo completo) para probar de punta a punta todo lo que programaste en este folio."),
+        ("WORKTREE", "Cómo probar o fusionar worktree", "¿Cómo corro localmente tu rama del worktree para probar tus cambios nuevos y cómo la fusiono a mi rama principal cuando termine de validar?"),
+        ("CAPAS", "Tablas, SPs y endpoints", "Resume exactamente qué tablas, Stored Procedures, controladores API y pantallas Blazor creaste o modificaste en tu worktree."),
+        ("DIAGNOSTICO", "Diagnóstico sin reprogramar", "Observé este comportamiento al probar; antes de reprogramar nada, revisa en tu código a qué condición o configuración se debe: ")
+    };
+
+    private sealed record SegmentoRespuestaQa(bool EsCodigo, string Lenguaje, string Contenido);
+
+    private void AplicarPlantillaConsultaBandeja(string codigo, string pregunta)
+    {
+        _categoriaConsultaBandeja = codigo;
+        _preguntaAgenteBandeja = pregunta;
+    }
+
+    private async Task EnviarConsultaAgenteBandejaAsync(OfiaPropuesta p)
+    {
+        if ((string.IsNullOrWhiteSpace(_preguntaAgenteBandeja) || _preguntaAgenteBandeja.Trim().Length < 2) && _adjuntosConsulta.Count == 0)
+        {
+            Snackbar.Add("Selecciona una plantilla rápida, escribe tu pregunta o pega una captura con Ctrl+V.", Severity.Warning);
+            return;
+        }
+
+        _operandoVersion = true;
+        try
+        {
+            var res = await Main.PostPreguntarAgentePropuestaAsync(new DtoPreguntarAgentePropuesta
+            {
+                iIdPropuesta = p.iIdPropuesta,
+                iIdOficinaSolicitante = OficinaLocalDefault,
+                vchCategoriaPregunta = _categoriaConsultaBandeja,
+                nvchPregunta = _preguntaAgenteBandeja.Trim(),
+                Adjuntos = _adjuntosConsulta.ToList()
+            });
+
+            _preguntaAgenteBandeja = "";
+            _adjuntosConsulta.Clear();
+            await Main.PostGetEstadoAsync();
+            await EmpujarEscenaAsync();
+            Snackbar.Add(LimpiarEmojis(res.vchMessage), Severity.Info);
+        }
+        finally
+        {
+            _operandoVersion = false;
+        }
+    }
+
+    private static List<SegmentoRespuestaQa> PartirSegmentosRespuesta(string? raw)
+    {
+        var limpio = LimpiarEmojis(raw ?? "");
+        var lista = new List<SegmentoRespuestaQa>();
+        if (string.IsNullOrWhiteSpace(limpio)) return lista;
+
+        var rx = new Regex(@"```([A-Za-z0-9_\-]*)\s*\n([\s\S]*?)```", RegexOptions.Compiled);
+        var ultimo = 0;
+        foreach (Match m in rx.Matches(limpio))
+        {
+            if (m.Index > ultimo)
+            {
+                var previo = limpio[ultimo..m.Index].Trim();
+                if (!string.IsNullOrWhiteSpace(previo))
+                    lista.Add(new SegmentoRespuestaQa(false, "", previo));
+            }
+
+            var lang = string.IsNullOrWhiteSpace(m.Groups[1].Value) ? "CÓDIGO" : m.Groups[1].Value.Trim().ToUpperInvariant();
+            var code = m.Groups[2].Value.Trim();
+            if (!string.IsNullOrWhiteSpace(code))
+                lista.Add(new SegmentoRespuestaQa(true, lang, code));
+
+            ultimo = m.Index + m.Length;
+        }
+
+        if (ultimo < limpio.Length)
+        {
+            var cola = limpio[ultimo..].Trim();
+            if (!string.IsNullOrWhiteSpace(cola))
+                lista.Add(new SegmentoRespuestaQa(false, "", cola));
+        }
+
+        return lista;
+    }
+
+    private RenderFragment RenderHiloConsultasAgente(OfiaPropuesta prop) => __builder =>
+    {
+        if (prop.Consultas == null || prop.Consultas.Count == 0) return;
+        <div class="ios-qa-thread">
+            <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:rgba(186,230,253,0.88);">
+                Historial de Consultas Rápidas (@prop.Consultas.Count) · Cero Cambios de Código
+            </div>
+            @foreach (var qa in prop.Consultas.OrderByDescending(x => x.dtPregunta))
+            {
+                <div class="ios-qa-card">
+                    <div class="d-flex flex-wrap align-center justify-space-between" style="gap:6px; font-size:11px; color:rgba(148,163,184,0.88);">
+                        <span>
+                            <strong style="color:#e2e8f0;">@qa.nvchAutorPregunta</strong> · @qa.vchCategoriaPregunta · Modo Solo Lectura
+                        </span>
+                        <span class="tabular-nums">@qa.dtPregunta.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span>
+                    </div>
+
+                    <div class="ios-qa-question">@LimpiarEmojis(qa.nvchPregunta)</div>
+                    @RenderGaleriaFolio(prop.vchFolio, qa.ArchivosAdjuntos)
+
+                    @if (qa.bPendienteRespuesta)
+                    {
+                        <div class="ios-qa-pending">
+                            <span class="status-dot" style="color:#38bdf8;"></span>
+                            <span>@LimpiarEmojis(prop.nvchNombreAgente) está revisando su código en worktree y BD en solo lectura para responderte sin modificar archivos...</span>
+                        </div>
+                    }
+                    else
+                    {
+                        var segmentos = PartirSegmentosRespuesta(qa.nvchRespuestaAgente);
+                        <div class="ios-qa-answer">
+                            <div class="d-flex flex-wrap align-center justify-space-between mb-2" style="gap:6px; font-size:11px; color:#6ee7b7;">
+                                <span>Respuesta de <strong>@LimpiarEmojis(prop.nvchNombreAgente)</strong> @(string.IsNullOrWhiteSpace(qa.vchMotorIa) ? "" : $"· {qa.vchMotorIa}")</span>
+                                <button type="button" class="ios-btn ios-btn-xs"
+                                        @onclick="@(() => CopiarTextoAsync(qa.nvchRespuestaAgente, "Respuesta completa copiada."))">
+                                    Copiar Respuesta
+                                </button>
+                            </div>
+                            @foreach (var seg in segmentos)
+                            {
+                                @if (seg.EsCodigo)
+                                {
+                                    <div class="my-2">
+                                        <div class="d-flex align-center justify-space-between mb-1" style="font-size:10.5px; color:rgba(148,163,184,0.9);">
+                                            <span>BLOQUE @seg.Lenguaje</span>
+                                            <button type="button" class="ios-btn ios-btn-xs"
+                                                    @onclick="@(() => CopiarTextoAsync(seg.Contenido, $"Bloque {seg.Lenguaje} copiado al portapapeles."))">
+                                                Copiar @seg.Lenguaje
+                                            </button>
+                                        </div>
+                                        <pre class="ios-code-block" style="margin:0;">@seg.Contenido</pre>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="ios-qa-prose mb-2">@seg.Contenido</div>
+                                }
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    };
+
     private async Task ResolverPruebasBandejaAsync(OfiaPropuesta p, bool aprobarCierre)
     {
-        if (!aprobarCierre && (string.IsNullOrWhiteSpace(_detalleIncidenciaPruebas) || _detalleIncidenciaPruebas.Trim().Length < 5))
+        if (!aprobarCierre && (string.IsNullOrWhiteSpace(_detalleIncidenciaPruebas) || _detalleIncidenciaPruebas.Trim().Length < 3) && _adjuntosIncidencia.Count == 0)
         {
-            Snackbar.Add("Describe o pega el error encontrado al probar para que el agente regrese a corregirlo.", Severity.Warning);
+            Snackbar.Add("Describe el error o pega una captura con Ctrl+V para que el agente regrese a corregirlo.", Severity.Warning);
             return;
         }
 
@@ -1841,10 +2131,12 @@ StringComparison.OrdinalIgnoreCase));
                 iIdPropuesta = p.iIdPropuesta,
                 bAprobarCierre = aprobarCierre,
                 vchTipoIncidencia = _tipoIncidenciaPruebas,
-                nvchDetalleIncidencia = _detalleIncidenciaPruebas.Trim()
+                nvchDetalleIncidencia = _detalleIncidenciaPruebas.Trim(),
+                Adjuntos = aprobarCierre ? new List<OfiaAdjuntoInput>() : _adjuntosIncidencia.ToList()
             });
 
             _detalleIncidenciaPruebas = "";
+            _adjuntosIncidencia.Clear();
             _mostrarReaperturaCerrada = false;
             await Main.PostGetEstadoAsync();
             await EmpujarEscenaAsync();
@@ -2167,6 +2459,7 @@ StringComparison.OrdinalIgnoreCase));
         if (firstRender)
         {
             _dotNetRef = DotNetObjectReference.Create(this);
+            try { await JS.InvokeVoidAsync("ofiaAttachments.register", _dotNetRef); } catch { }
             if (_vistaPrincipal == "MAPA")
             {
                 await InicializarMotorVisualConReintentoAsync();
@@ -2174,6 +2467,111 @@ StringComparison.OrdinalIgnoreCase));
             }
         }
     }
+
+    private List<OfiaAdjuntoInput> ResolverListaAdjuntosSlot(string? slot) => (slot ?? "CONSULTA").ToUpperInvariant() switch
+    {
+        "INCIDENCIA" => _adjuntosIncidencia,
+        "ITERACION" => _adjuntosIteracion,
+        "ORDEN" => _ordenForm.Adjuntos,
+        _ => _adjuntosConsulta
+    };
+
+    [JSInvokable]
+    public Task OnImagenesAdjuntadasDesdeJs(string slotKey, List<OfiaAdjuntoInput> imagenes)
+    {
+        if (imagenes == null || imagenes.Count == 0) return Task.CompletedTask;
+        var lista = ResolverListaAdjuntosSlot(slotKey);
+        foreach (var img in imagenes)
+        {
+            if (lista.Count >= 4)
+            {
+                Snackbar.Add("Máximo 4 capturas por mensaje.", Severity.Info);
+                break;
+            }
+            if (!string.IsNullOrWhiteSpace(img?.vchBase64Data))
+                lista.Add(img);
+        }
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private async Task SeleccionarArchivosSlotAsync(string slotKey)
+    {
+        try
+        {
+            if (_dotNetRef != null)
+                await JS.InvokeVoidAsync("ofiaAttachments.register", _dotNetRef);
+            await JS.InvokeVoidAsync("ofiaAttachments.pickFiles", slotKey);
+        }
+        catch { }
+    }
+
+    private void AbrirLightbox(string url, string titulo)
+    {
+        _urlLightboxAbierto = url;
+        _tituloLightboxAbierto = titulo;
+    }
+
+    private static string LimpiarEtiquetasInternas(string? txt) =>
+        string.IsNullOrWhiteSpace(txt)
+            ? string.Empty
+            : Regex.Replace(txt, @"\[OFIA_ADJ:[^\]]+\]", "").Trim();
+
+    private RenderFragment RenderBarraAdjuntos(string slotKey, List<OfiaAdjuntoInput> lista) => __builder =>
+    {
+        <div class="d-flex flex-wrap align-center justify-space-between mt-2" style="gap:8px;">
+            <div class="d-flex flex-wrap align-center" style="gap:8px;">
+                <button type="button" class="ios-btn ios-btn-xs"
+                        @onclick="@(() => SeleccionarArchivosSlotAsync(slotKey))">
+                    Adjuntar Captura
+                </button>
+                <span style="font-size:11px; color:rgba(148,163,184,0.86);">
+                    Puedes pegar recortes directo con <strong>Ctrl+V</strong> o arrastrar imágenes aquí (máx. 4)
+                </span>
+            </div>
+            @if (lista.Count > 0)
+            {
+                <span class="ios-pill" style="font-size:10.5px; border-color:rgba(56,189,248,0.45); color:#bae6fd;">
+                    @lista.Count / 4 capturas listas
+                </span>
+            }
+        </div>
+
+        @if (lista.Count > 0)
+        {
+            <div class="ios-attach-strip">
+                @for (var i = 0; i < lista.Count; i++)
+                {
+                    var idx = i;
+                    var item = lista[idx];
+                    var kb = Math.Max(1, item.iBytes / 1024);
+                    <div class="ios-attach-thumb-wrap">
+                        <img src="@item.vchBase64Data" alt="@item.vchNombreOriginal"
+                             @onclick="@(() => AbrirLightbox(item.vchBase64Data, item.vchNombreOriginal))" />
+                        <button type="button" class="ios-attach-remove" title="Quitar captura"
+                                @onclick="@(() => lista.RemoveAt(idx))">
+                            ×
+                        </button>
+                        <span class="ios-attach-size">@(kb) KB</span>
+                    </div>
+                }
+            </div>
+        }
+    };
+
+    private RenderFragment RenderGaleriaFolio(string folio, List<string>? archivos) => __builder =>
+    {
+        if (archivos == null || archivos.Count == 0 || string.IsNullOrWhiteSpace(folio)) return;
+        <div class="ios-chat-gallery">
+            @foreach (var arch in archivos)
+            {
+                var url = $"/api/Propuesta/ArchivoAdjunto/{Uri.EscapeDataString(folio)}/{Uri.EscapeDataString(arch)}";
+                <img class="ios-chat-img" src="@url" alt="@arch" loading="lazy"
+                     title="Haz clic para ampliar captura"
+                     @onclick="@(() => AbrirLightbox(url, $"{folio} · {arch}"))" />
+            }
+        </div>
+    };
 
     private async Task EmpujarEscenaAsync()
     {
@@ -2275,9 +2673,9 @@ StringComparison.OrdinalIgnoreCase));
 
     private async Task EnviarOrdenDirectaPatronAsync()
     {
-        if (string.IsNullOrWhiteSpace(_ordenForm.nvchInstruccion))
+        if (string.IsNullOrWhiteSpace(_ordenForm.nvchInstruccion) && (_ordenForm.Adjuntos == null || _ordenForm.Adjuntos.Count == 0))
         {
-            Snackbar.Add("Describe la solicitud para el agente.", Severity.Warning);
+            Snackbar.Add("Describe la solicitud o pega una captura de pantalla con Ctrl+V.", Severity.Warning);
             return;
         }
 

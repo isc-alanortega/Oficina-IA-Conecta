@@ -56,12 +56,12 @@ while ($true) {
             if (-not $repo) { $repo = "" }
 
             $bloqueado = $repo.StartsWith("D:\Proyectos") -or $repo -like "*\OficinaIA\*" -or $repo -like "*\GeoConecta*"
-            if ($bloqueado -or $t.bSoloLectura -or -not $repo) {
-                Send-Reporte $t "ERROR_COMPILACION" $false "SALA_VIDEOJUEGOS" "PLAYING_GAMES" "Ese repo no se abre desde esta oficina." "" "" "" "Repo bloqueado, no resuelto o de solo lectura para la Oficina 2."
+            if ($bloqueado -or $t.bSoloLectura -or $t.vchCodigoAgente -eq "agente-geoconecta") {
+                Send-Reporte $t "ERROR_COMPILACION" $false "SALA_VIDEOJUEGOS" "PLAYING_GAMES" "Ese repo no se abre desde esta oficina." "" "" "" "Repo bloqueado o de solo lectura para la Oficina 2."
             } else {
                 $plan = Join-Path $env:TEMP "plan_$($t.vchFolio).md"
                 Set-Content -Path $plan -Value $t.nvchPlanMaestroMarkdown -Encoding UTF8
-                $salida = (& python $runner --folio $t.vchFolio --repo $repo --agente $t.vchCodigoAgente --titulo $t.nvchTitulo --plan-file $plan --nota-patron "$($t.nvchNotaPatron)" 2>&1 | Out-String)
+                $salida = (& python $runner --folio $t.vchFolio --repo "$repo" --agente $t.vchCodigoAgente --titulo $t.nvchTitulo --plan-file $plan --nota-patron "$($t.nvchNotaPatron)" 2>&1 | Out-String)
                 Remove-Item $plan -Force -ErrorAction SilentlyContinue
 
                 $ok = $false; $rama = ""; $wt = ""; $sql = ""; $resumen = $salida.Substring([Math]::Max(0, $salida.Length - 800))

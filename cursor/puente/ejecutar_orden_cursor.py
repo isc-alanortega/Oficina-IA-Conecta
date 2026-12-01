@@ -70,23 +70,83 @@ def buscar_sln(raiz: str) -> str | None:
     return None
 
 
+def es_git(ruta: str) -> bool:
+    return bool(ruta) and os.path.isdir(ruta) and (
+        os.path.isdir(os.path.join(ruta, ".git")) or os.path.isfile(os.path.join(ruta, ".git"))
+    )
+
+
+def descubrir_repo_magdaleno(agente: str, ruta_declarada: str) -> str:
+    if ruta_declarada and os.path.isdir(ruta_declarada) and permitido(ruta_declarada) and es_git(ruta_declarada):
+        return os.path.abspath(ruta_declarada)
+
+    ignorar = {".worktrees", ".playwright-mcp", ".cursor", ".git", ".vs", "oficinaia", "oficina-ia-conecta",
+               "agentesconecta", "agentes", "bin", "obj", "node_modules"}
+    candidatos: list[str] = []
+
+    def explorar(actual: str, prof: int) -> None:
+        if prof > 3 or not os.path.isdir(actual):
+            return
+        try:
+            subs = os.listdir(actual)
+        except OSError:
+            return
+        for nombre in subs:
+            low_n = nombre.lower()
+            if nombre.startswith(".") or low_n in ignorar or "geoconecta" in low_n:
+                continue
+            sub = os.path.join(actual, nombre)
+            if not os.path.isdir(sub):
+                continue
+            if es_git(sub):
+                if permitido(sub):
+                    candidatos.append(sub)
+            else:
+                explorar(sub, prof + 1)
+
+    explorar(RAIZ, 0)
+    ag = (agente or "").lower()
+
+    def coincide(ruta: str) -> bool:
+        combo = f"{os.path.basename(os.path.dirname(ruta))}/{os.path.basename(ruta)}".lower()
+        if "landing" in ag:
+            return "front" in combo or "landing" in combo
+        if "control" in ag:
+            return "control" in combo
+        if "negocio" in ag:
+            return "negocio" in combo and "front" not in combo and "landing" not in combo
+        if "santiago" in ag:
+            return "santiago" in combo
+        if "qa" in ag:
+            return "e2e" in combo or "pruebase2e" in combo or "test" in combo
+        if "plantilla" in ag:
+            return "template" in combo or "plantilla" in combo
+        return False
+
+    for c in candidatos:
+        if coincide(c):
+            return os.path.abspath(c)
+    return os.path.abspath(ruta_declarada) if ruta_declarada else ""
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--folio", required=True)
-    parser.add_argument("--repo", required=True)
+    parser.add_argument("--repo", default="")
     parser.add_argument("--agente", required=True)
     parser.add_argument("--titulo", required=True)
     parser.add_argument("--plan-file", required=True)
     parser.add_argument("--sql-file", default="")
     parser.add_argument("--nota-patron", default="")
+    parser.add_argument("--adjuntos-dir", default="")
     parser.add_argument("--timeout-sec", type=int, default=1500)
     args = parser.parse_args()
 
-    repo = os.path.abspath(args.repo)
-    if not permitido(repo):
-        emitir(False, f"Repo fuera de la oficina de Magdaleno o de solo lectura: {repo}")
-    if not os.path.isdir(os.path.join(repo, ".git")) and not os.path.isfile(os.path.join(repo, ".git")):
-        emitir(False, f"No es un repo git: {repo}")
+    repo = descubrir_repo_magdaleno(args.agente, args.repo)
+    if not repo or not permitido(repo):
+        emitir(False, f"No se encontro un repositorio Git permitido en C:\\AgenteConecta para {args.agente} (recibido: '{args.repo}').")
+    if not es_git(repo):
+        emitir(False, f"La carpeta '{repo}' no tiene Git inicializado (.git). Inicializala con git init o clonala con git clone.")
 
     cli = buscar_cursor()
     if not cli:

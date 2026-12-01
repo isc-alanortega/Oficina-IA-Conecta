@@ -64,6 +64,7 @@ namespace OficinaIA.API.Controllers
         /// conservando las versiones anteriores como históricas inactivas (bActivo = 0).
         /// </summary>
         [HttpPost("PostSolicitarIteracionPlan")]
+        [RequestSizeLimit(15_728_640)]
         public async Task<IActionResult> PostSolicitarIteracionPlan([FromBody] DtoSolicitarIteracionPlan postModel)
         {
             var result = await _domain.SolicitarIteracionPlanAsync(postModel);
@@ -86,10 +87,39 @@ namespace OficinaIA.API.Controllers
         /// - bAprobarCierre = false: Devuelve el caso al agente (CORRIGIENDO_ERRORES) con el error SQL/compilación/UX encontrado.
         /// </summary>
         [HttpPost("PostResolverPruebasPatron")]
+        [RequestSizeLimit(15_728_640)]
         public async Task<IActionResult> PostResolverPruebasPatron([FromBody] DtoResolverPruebasPatron postModel)
         {
             var result = await _domain.ResolverPruebasPatronAsync(postModel);
             return result.IsSuccess ? Ok(result) : BadRequest(result);
+        }
+
+        /// <summary>
+        /// Realiza una consulta rápida en modo 100% Solo Lectura al agente en guardia sobre una solicitud,
+        /// sin cambiar su estatus ni devolverla a programación en worktree (soporta capturas de pantalla).
+        /// </summary>
+        [HttpPost("PostPreguntarAgentePropuesta")]
+        [RequestSizeLimit(15_728_640)]
+        public async Task<IActionResult> PostPreguntarAgentePropuesta([FromBody] DtoPreguntarAgentePropuesta postModel)
+        {
+            var result = await _domain.PreguntarAgentePropuestaAsync(postModel);
+            return result.IsSuccess ? Ok(result) : BadRequest(result);
+        }
+
+        /// <summary>
+        /// Sirve de forma segura las capturas de pantalla (PNG/JPEG/WEBP) adjuntas a un folio.
+        /// </summary>
+        [HttpGet("ArchivoAdjunto/{folio}/{archivo}")]
+        public async Task<IActionResult> GetArchivoAdjunto([FromRoute] string folio, [FromRoute] string archivo)
+        {
+            var (bytes, contentType) = await _domain.ObtenerArchivoAdjuntoAsync(folio, archivo);
+            if (bytes == null || bytes.Length == 0)
+                return NotFound();
+
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            Response.Headers["Content-Security-Policy"] = "default-src 'none'; img-src 'self'";
+            Response.Headers["Cache-Control"] = "private, max-age=604800, immutable";
+            return File(bytes, contentType);
         }
 
         /// <summary>

@@ -19,9 +19,13 @@
    - **Refinamiento Iterativo y Versionado de Planes Maestros (`v1` -> `v2` -> `v3`)**:
      - Compositor desplegable `.ios-refine-composer` (`Ajustar / Iterar Plan`) independiente de la nota operativa de ejecución, con selección de versión base y generación automática de nueva versión activa deshabilitando versiones previas (`bActivo = 0`).
      - Barra `.ios-version-rail` con píldoras interactivas (`vN · Activa` / `vK · Inactiva`), tarjeta de trazabilidad `.ios-lineage-card` (*Ajuste solicitado* + *Cambios aplicados*), banner `.ios-inactive-banner` con botón `Restaurar vK como Activa` y bloqueo preventivo del botón `Aprobar vN y Ejecutar` mientras se inspecciona una versión histórica inactiva.
-   - **Mesa de Pruebas de Dirección (`EN_REVISION_PATRON` — `.ios-uat-gate`)**:
+   - **Mesa de Pruebas de Dirección (`EN_REVISION_PATRON` — `.ios-uat-gate`), Consultas Rápidas y Chat Multimodal con Imágenes**:
      - Al concluir compilación y QA, el agente permanece en guardia en `OFICINA_PATRON` sin cerrar el caso ni ir a la Sala Recreativa hasta que Dirección ejecute el script `.sql`, pruebe las pantallas y pulse `Confirmar 100% Probado y Cerrar Caso`.
-     - Consola integrada para reportar cualquier fallo (`Error SQL`, `Compilación / API`, `Detalle Visual / UX`, `Lógica de Negocio`) devolviendo al agente a `CORRIGIENDO_ERRORES`, además de opción `Reabrir por Error en Pruebas` en tareas ya cerradas.
+     - **Captura Multimodal Estilo Antigravity (`ofiaAttachments.js` + `.ios-dropzone`)**: En las 4 cajas interactivas (`Consultar Duda`, `Reportar Error`, `Iterar Plan Maestro` y `Nueva Solicitud`), Dirección puede pegar recortes directo con **`Ctrl+V`**, arrastrar y soltar imágenes o pulsar `Adjuntar Captura` (compresión automática Canvas `1500px` WebP/JPEG, tira de miniaturas previas con borrado individual y visor **Lightbox iOS 18** a pantalla completa).
+     - **Visión Real del Agente (`OfiaAdjuntoService.cs`)**: Las capturas validadas por Magic Bytes (`PNG/JPEG/WEBP`) se sincronizan entre oficinas sin DDL y se inyectan con `--add-dir` / espejo `.ofia-adjuntos` para que `agy.exe` y `cursor-agent` las inspeccionen visualmente con `read_file`.
+     - **Segmented Control Dual**:
+       1. **`Consultar Duda (Sin Reprogramar)`**: Plantillas rápidas de 1 clic (`.ios-qa-chip`) + capturas visuales + hilo conversacional `.ios-qa-thread` con bloques copiables de SQL/código sin cambiar `vchEstatus`, sin reprogramar y sin consumir tokens de correo.
+       2. **`Reportar Error (Devolver a Programar)`**: Consola de fallos reales con soporte de capturas que devuelve al agente a `CORRIGIENDO_ERRORES`, además de opciones `Consultar Duda (Sin Reabrir)` y `Reabrir por Error en Pruebas` en tareas ya cerradas.
 
 2. **Escenario 3D y Plano 2D — [oficina3d.js](file:///D:/Proyectos/OficinaIA/cursor/vista/oficina3d.js) y [oficina2d.js](file:///D:/Proyectos/OficinaIA/cursor/vista/oficina2d.js)**:
    - **Pisos de Direcciones sin Z-fighting ni rebordes rotos**: Partición disjunta en planta entre `OFICINA_MAG` / `ALA_MAG` y `OFICINA_ALAN` / `ALA_ALAN`, cotas `Y` escalonadas sin caras coplanares y muros retranqueados al ras exacto de la losa.

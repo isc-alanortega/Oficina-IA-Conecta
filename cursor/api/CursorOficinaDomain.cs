@@ -141,19 +141,25 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
 
         public async Task<Response<OfiaOperacionResult>> AsignarOrdenDirectaPatronAsync(DtoOrdenDirectaPatron dto)
         {
-            if (string.IsNullOrWhiteSpace(dto?.nvchInstruccion))
-                return Response<OfiaOperacionResult>.BadResult("Escribe qué tarea quieres asignarle al agente, Patrón.", new OfiaOperacionResult { bExito = false });
+            var tieneAdjuntos = dto?.Adjuntos != null && dto.Adjuntos.Count > 0;
+            if (string.IsNullOrWhiteSpace(dto?.nvchInstruccion) && !tieneAdjuntos)
+                return Response<OfiaOperacionResult>.BadResult("Escribe qué tarea quieres asignarle al agente o pega una captura (Ctrl+V), Patrón.", new OfiaOperacionResult { bExito = false });
+
+            var instruccionTexto = string.IsNullOrWhiteSpace(dto!.nvchInstruccion)
+                ? "Analiza las capturas de pantalla adjuntas y diseña/implementa la solución requerida."
+                : dto.nvchInstruccion.Trim();
 
             var local = OfiaPcLocal.Id(_config);
             var codigo = string.IsNullOrWhiteSpace(dto.vchCodigoAgente) ? "agente-conectanegocios" : dto.vchCodigoAgente.Trim();
             var oficina = dto.iIdOficina > 0 ? dto.iIdOficina : local;
-            var titulo = string.IsNullOrWhiteSpace(dto.nvchTituloCorto) ? dto.nvchInstruccion.Trim() : dto.nvchTituloCorto.Trim();
+            var titulo = string.IsNullOrWhiteSpace(dto.nvchTituloCorto) ? instruccionTexto : dto.nvchTituloCorto.Trim();
             if (titulo.Length > 72) titulo = titulo[..72];
             var destino = dto.iIdOficinaDestino > 0 ? dto.iIdOficinaDestino : oficina;
-            var prop = _campus.CrearOrdenEnSala(oficina, codigo, titulo, dto.nvchInstruccion.Trim(), dto.vchModalidad ?? "PLAN_MAESTRO", destino);
+            var prop = _campus.CrearOrdenEnSala(oficina, codigo, titulo, instruccionTexto, dto.vchModalidad ?? "PLAN_MAESTRO", destino);
             try
             {
                 await _campus.PersistirPropuestaNuevaAsync(prop);
+                await _campus.GuardarAdjuntosOrdenNuevaAsync(prop, dto.Adjuntos);
                 await _campus.MoverAgenteAsync(oficina, prop.vchCodigoAgente, "SALA_JUNTAS", "MEETING", "En la sala de juntas, armando el plan maestro con el estratega.");
                 await _campus.MoverAgenteAsync(oficina, "agente-estratega-ia", "SALA_JUNTAS", "MEETING", "Mejorando la idea del patrón antes de llevarla a su oficina.");
             }
@@ -229,7 +235,7 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
                 var local = OfiaPcLocal.Id(_config);
                 var oficinaSol = dto.iIdOficinaSolicitante is 1 or 2 ? dto.iIdOficinaSolicitante : local;
                 var res = await _campus.SolicitarIteracionPlanAsync(
-                    dto.iIdPropuesta, dto.iVersionBase, oficinaSol, dto.nvchInstruccionCambio ?? string.Empty, dto.vchTokenPlano);
+                    dto.iIdPropuesta, dto.iVersionBase, oficinaSol, dto.nvchInstruccionCambio ?? string.Empty, dto.vchTokenPlano, dto.Adjuntos);
 
                 if (!res.Ok)
                     return Response<OfiaOperacionResult>.BadResult(res.Mensaje, new OfiaOperacionResult { bExito = false });
@@ -285,7 +291,8 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
                     dto.bAprobarCierre,
                     dto.vchTipoIncidencia ?? "PRUEBAS",
                     dto.nvchDetalleIncidencia ?? string.Empty,
-                    dto.vchTokenPlano);
+                    dto.vchTokenPlano,
+                    dto.Adjuntos);
 
                 if (!res.Ok)
                     return Response<OfiaOperacionResult>.BadResult(res.Mensaje, new OfiaOperacionResult { bExito = false });
@@ -303,6 +310,46 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
                 return Response<OfiaOperacionResult>.BadResult(ex.Message, new OfiaOperacionResult { bExito = false });
             }
         }
+
+        public async Task<Response<OfiaOperacionResult>> PreguntarAgentePropuestaAsync(DtoPreguntarAgentePropuesta dto)
+        {
+            try
+            {
+                if (dto == null || dto.iIdPropuesta <= 0)
+                    return Response<OfiaOperacionResult>.BadResult("Solicitud inválida.", new OfiaOperacionResult { bExito = false });
+
+                var res = await _campus.PreguntarAgentePropuestaAsync(
+                    dto.iIdPropuesta,
+                    dto.iIdOficinaSolicitante > 0 ? dto.iIdOficinaSolicitante : OfiaPcLocal.Id(_config),
+                    dto.vchCategoriaPregunta ?? "CONSULTA",
+                    dto.nvchPregunta ?? string.Empty,
+                    dto.vchTokenPlano,
+                    dto.Adjuntos);
+
+                if (!res.Ok)
+                    return Response<OfiaOperacionResult>.BadResult(res.Mensaje, new OfiaOperacionResult { bExito = false });
+
+                await EmitirSnapshotTiempoRealAsync();
+
+                // Disparo reactivo inmediato (0 latencia extra respecto al ciclo de 4s)
+                _ = OfiaConsultaAgenteService.ProcesarConsultasPendientesAsync(
+                    _config, _campus, EmitirSnapshotTiempoRealAsync, System.Threading.CancellationToken.None);
+
+                return new Response<OfiaOperacionResult>
+                {
+                    IsSuccess = true,
+                    Data = new OfiaOperacionResult { bExito = true, vchEstado = "CONSULTA_EN_CURSO" },
+                    Message = res.Mensaje
+                };
+            }
+            catch (Exception ex)
+            {
+                return Response<OfiaOperacionResult>.BadResult(ex.Message, new OfiaOperacionResult { bExito = false });
+            }
+        }
+
+        public Task<(byte[]? Bytes, string ContentType)> ObtenerArchivoAdjuntoAsync(string folio, string archivo) =>
+            OfiaAdjuntoService.LeerArchivoParaHttpAsync(_config, OfiaPcLocal.Id(_config), folio, archivo);
 
         public async Task<Response<OfiaPropuesta>> ReclamarTrabajoBridgeAsync(DtoBridgeLatido dto)
         {

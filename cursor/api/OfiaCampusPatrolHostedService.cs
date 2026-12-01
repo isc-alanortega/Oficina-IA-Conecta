@@ -55,7 +55,9 @@ namespace OficinaIA.API.Services
                 ? new[]
                 {
                     @"C:\AgenteConecta\AgentesConecta\AgentesConecta\agentes\planes",
+                    @"C:\AgenteConecta\AgentesConecta\agentes\planes",
                     @"C:\AgenteConecta\agentes\planes",
+                    @"C:\AgenteConecta\Agentes\planes",
                     @"D:\Proyectos\agentes\planes"
                 }
                 : new[]
@@ -72,7 +74,9 @@ namespace OficinaIA.API.Services
                 ? new[]
                 {
                     @"C:\AgenteConecta\AgentesConecta\AgentesConecta\agentes\scripts-sql-pendientes",
+                    @"C:\AgenteConecta\AgentesConecta\agentes\scripts-sql-pendientes",
                     @"C:\AgenteConecta\agentes\scripts-sql-pendientes",
+                    @"C:\AgenteConecta\Agentes\scripts-sql-pendientes",
                     @"D:\Proyectos\agentes\scripts-sql-pendientes"
                 }
                 : new[]
@@ -89,7 +93,9 @@ namespace OficinaIA.API.Services
                 ? new[]
                 {
                     @"C:\AgenteConecta\AgentesConecta\AgentesConecta\agentes\plugins\ecosistema-engrama",
+                    @"C:\AgenteConecta\AgentesConecta\agentes\plugins\ecosistema-engrama",
                     @"C:\AgenteConecta\agentes\plugins\ecosistema-engrama",
+                    @"C:\AgenteConecta\Agentes\plugins\ecosistema-engrama",
                     @"D:\Proyectos\agentes\plugins\ecosistema-engrama"
                 }
                 : new[]
@@ -106,7 +112,9 @@ namespace OficinaIA.API.Services
                 ? new[]
                 {
                     @"C:\AgenteConecta\AgentesConecta\AgentesConecta\agentes\herramientas",
+                    @"C:\AgenteConecta\AgentesConecta\agentes\herramientas",
                     @"C:\AgenteConecta\agentes\herramientas",
+                    @"C:\AgenteConecta\Agentes\herramientas",
                     @"D:\Proyectos\agentes\herramientas"
                 }
                 : new[]
@@ -121,6 +129,158 @@ namespace OficinaIA.API.Services
                 if (File.Exists(p)) return p;
             }
             return null;
+        }
+
+        public static bool EsRepoGit(string? dir) =>
+            !string.IsNullOrWhiteSpace(dir)
+            && Directory.Exists(dir)
+            && (Directory.Exists(Path.Combine(dir, ".git")) || File.Exists(Path.Combine(dir, ".git")));
+
+        /// <summary>
+        /// Descubre todos los repositorios/carpetas de proyectos reales dentro de C:\AgenteConecta
+        /// (Conecta, E2E, Metodologia, Core, Engrama) hasta 3 niveles de profundidad, priorizando raíces con .git.
+        /// </summary>
+        public static List<string> DescubrirCarpetasProyectosMagdaleno()
+        {
+            var resultado = new List<string>();
+            var raiz = @"C:\AgenteConecta";
+            if (!Directory.Exists(raiz))
+                return resultado;
+
+            var ignorarRaiz = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ".worktrees", ".playwright-mcp", ".cursor", ".git", ".vs",
+                "OficinaIA", "Oficina-IA-Conecta", "AgentesConecta", "Agentes", "agentes",
+                "bin", "obj", "node_modules"
+            };
+
+            void Explorar(string dirActual, int profundidad)
+            {
+                if (profundidad > 3) return;
+                if (EsRepoGit(dirActual) && !string.Equals(Path.GetFullPath(dirActual), Path.GetFullPath(raiz), StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!EsRutaBloqueada(dirActual, 2))
+                        resultado.Add(dirActual);
+                    return;
+                }
+
+                string[] subdirs;
+                try { subdirs = Directory.GetDirectories(dirActual); }
+                catch { return; }
+
+                foreach (var sub in subdirs)
+                {
+                    var nombre = Path.GetFileName(sub);
+                    if (string.IsNullOrWhiteSpace(nombre) || nombre.StartsWith('.') || ignorarRaiz.Contains(nombre))
+                        continue;
+                    if (nombre.Contains("GeoConecta", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    if (EsRepoGit(sub))
+                    {
+                        if (!EsRutaBloqueada(sub, 2))
+                            resultado.Add(sub);
+                    }
+                    else
+                    {
+                        Explorar(sub, profundidad + 1);
+                        // Si no tenía sub-repos con .git adentro pero parece carpeta de proyecto (.sln/.csproj/index.html/package.json), registrarla también como respaldo
+                        if (!resultado.Any(r => r.StartsWith(sub + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            try
+                            {
+                                var pareceProyecto = Directory.EnumerateFiles(sub, "*.sln*", SearchOption.TopDirectoryOnly).Any()
+                                    || Directory.EnumerateFiles(sub, "*.csproj", SearchOption.TopDirectoryOnly).Any()
+                                    || File.Exists(Path.Combine(sub, "package.json"))
+                                    || File.Exists(Path.Combine(sub, "index.html"));
+                                if (pareceProyecto && !EsRutaBloqueada(sub, 2))
+                                    resultado.Add(sub);
+                            }
+                            catch { }
+                        }
+                    }
+                }
+            }
+
+            Explorar(raiz, 0);
+
+            // Respaldo secundario por si aún quedara algo en C:\ReposGithub
+            if (Directory.Exists(@"C:\ReposGithub"))
+            {
+                foreach (var sub in new[] { @"C:\ReposGithub\ConectaSoftware", @"C:\ReposGithub\Santiago", @"C:\ReposGithub\Templates" })
+                {
+                    if (!Directory.Exists(sub)) continue;
+                    foreach (var d in Directory.GetDirectories(sub))
+                    {
+                        if (!EsRutaBloqueada(d, 2) && !resultado.Contains(d, StringComparer.OrdinalIgnoreCase))
+                            resultado.Add(d);
+                    }
+                }
+            }
+
+            return resultado;
+        }
+
+        public static string ResolverRepositorioMagdaleno(string? codigoAgente, string? nombreProyecto, string? rutaDeclarada = null)
+        {
+            var cod = (codigoAgente ?? "").Trim().ToLowerInvariant();
+            var proy = (nombreProyecto ?? "").Trim().ToLowerInvariant();
+
+            if (cod == "agente-estratega-ia" || proy.Contains("transversal"))
+                return Directory.Exists(@"C:\AgenteConecta\Metodologia") ? @"C:\AgenteConecta\Metodologia" : @"C:\AgenteConecta";
+
+            if (cod.Contains("geoconecta") || proy.Contains("geo"))
+                return "";
+
+            // 1) Si rutaDeclarada está bajo C:\AgenteConecta y es un repo Git real, usarla directo
+            if (!string.IsNullOrWhiteSpace(rutaDeclarada)
+                && rutaDeclarada.StartsWith(@"C:\AgenteConecta", StringComparison.OrdinalIgnoreCase)
+                && EsRepoGit(rutaDeclarada)
+                && !EsRutaBloqueada(rutaDeclarada, 2))
+            {
+                return rutaDeclarada;
+            }
+
+            // 2) Autodescubrimiento inteligente dentro de C:\AgenteConecta (priorizando carpetas con .git)
+            var descubiertos = DescubrirCarpetasProyectosMagdaleno();
+
+            bool Coincide(string ruta)
+            {
+                var n = Path.GetFileName(ruta).ToLowerInvariant();
+                var padre = (Path.GetFileName(Path.GetDirectoryName(ruta) ?? "") ?? "").ToLowerInvariant();
+                var combo = $"{padre}/{n}";
+
+                if (cod.Contains("landing") || proy.Contains("front") || proy.Contains("landing"))
+                    return combo.Contains("front") || combo.Contains("landing");
+
+                if (cod.Contains("conectacontrol") || proy.Contains("control"))
+                    return combo.Contains("control");
+
+                if (cod.Contains("conectanegocios") || (proy.Contains("negocio") && !proy.Contains("front") && !proy.Contains("landing")))
+                    return combo.Contains("negocio") && !combo.Contains("front") && !combo.Contains("landing");
+
+                if (cod.Contains("santiago") || proy.Contains("santiago"))
+                    return combo.Contains("santiago");
+
+                if (cod.Contains("qa") || proy.Contains("e2e") || proy.Contains("test") || proy.Contains("qa"))
+                    return combo.Contains("e2e") || combo.Contains("pruebase2e") || combo.Contains("test");
+
+                if (cod.Contains("plantilla") || proy.Contains("template") || proy.Contains("plantilla"))
+                    return combo.Contains("template") || combo.Contains("plantilla");
+
+                return false;
+            }
+
+            var conGit = descubiertos.FirstOrDefault(r => EsRepoGit(r) && Coincide(r));
+            if (conGit != null) return conGit;
+
+            var sinGit = descubiertos.FirstOrDefault(Coincide);
+            if (sinGit != null) return sinGit;
+
+            if (!string.IsNullOrWhiteSpace(rutaDeclarada) && Directory.Exists(rutaDeclarada) && !EsRutaBloqueada(rutaDeclarada, 2))
+                return rutaDeclarada;
+
+            return "";
         }
 
         public static bool EsRutaBloqueada(string ruta, int oficina)
@@ -349,25 +509,10 @@ namespace OficinaIA.API.Services
         {
             if (oficina == 2)
             {
-                foreach (var baseDir in new[]
+                foreach (var dir in OfiaPcLocal.DescubrirCarpetasProyectosMagdaleno())
                 {
-                    @"C:\ReposGithub\ConectaSoftware",
-                    @"C:\ReposGithub\Santiago",
-                    @"C:\ReposGithub\Templates",
-                    @"C:\AgenteConecta\Conecta"
-                })
-                {
-                    if (!Directory.Exists(baseDir)) continue;
-                    foreach (var dir in Directory.GetDirectories(baseDir))
-                    {
-                        var nombre = Path.GetFileName(dir);
-                        if (nombre.Contains("Geo", StringComparison.OrdinalIgnoreCase)) continue;
-                        yield return dir;
-                    }
+                    yield return dir;
                 }
-
-                if (Directory.Exists(@"C:\AgenteConecta\E2E"))
-                    yield return @"C:\AgenteConecta\E2E";
                 yield break;
             }
 

@@ -111,5 +111,13 @@ namespace OficinaIA.PWA.Modules.OficinaModulo.Utiles
 
             return _validaServicio.ValidadionServicio(resp, onSuccess: _ => { });
         }
+
+        public async Task<SeverityMessage> PostPreguntarAgentePropuestaAsync(DtoPreguntarAgentePropuesta dto)
+        {
+            var resp = await _httpService.Post<DtoPreguntarAgentePropuesta, Response<OfiaOperacionResult>>(
+                "api/Propuesta/PostPreguntarAgentePropuesta", dto);
+
+            return _validaServicio.ValidadionServicio(resp, onSuccess: _ => { });
+        }
     }
 }

@@ -384,38 +384,9 @@ namespace OficinaIA.API.Services
                 return "";
             }
 
-            // Oficina 2 (Magdaleno): primero los repos reales de C:\ReposGithub y luego el legado C:\AgenteConecta
-            var lowMag = (t.nvchProyecto ?? "").ToLowerInvariant();
-            var directosMag = lowMag switch
-            {
-                var s when s.Contains("negocio") && s.Contains("front") => new[] { @"C:\ReposGithub\ConectaSoftware\ConectaNegociosFrontPage", @"C:\AgenteConecta\Conecta\LandingPages" },
-                var s when s.Contains("negocio") => new[] { @"C:\ReposGithub\ConectaSoftware\ConectaNegocios" },
-                var s when s.Contains("landing") || s.Contains("front") => new[] { @"C:\ReposGithub\ConectaSoftware\ConectaNegociosFrontPage", @"C:\AgenteConecta\Conecta\LandingPages" },
-                var s when s.Contains("control") => new[] { @"C:\ReposGithub\ConectaSoftware\ConectaControl" },
-                var s when s.Contains("santiago") => new[] { @"C:\ReposGithub\Santiago\SantiagoConectaIA" },
-                var s when s.Contains("plantilla") || s.Contains("template") => new[] { @"C:\ReposGithub\Templates\TemplatePWA" },
-                var s when s.Contains("e2e") || s.Contains("qa") || s.Contains("test") => new[] { @"C:\ReposGithub\ConectaSoftware\e2e", @"C:\AgenteConecta\E2E" },
-                _ => Array.Empty<string>()
-            };
-            foreach (var d in directosMag)
-                if (Directory.Exists(d) && !OfiaPcLocal.EsRutaBloqueada(d, oficina)) return d;
-
-            var conecta = @"C:\AgenteConecta\Conecta";
-            var compacto = (t.nvchProyecto ?? "").Replace(" ", "");
-            if (Directory.Exists(conecta) && !string.IsNullOrWhiteSpace(compacto))
-            {
-                foreach (var dir in Directory.GetDirectories(conecta))
-                {
-                    var nombre = Path.GetFileName(dir);
-                    if (nombre.Equals(t.nvchProyecto, StringComparison.OrdinalIgnoreCase)
-                        || nombre.Contains(compacto, StringComparison.OrdinalIgnoreCase)
-                        || compacto.Contains(nombre, StringComparison.OrdinalIgnoreCase))
-                        return dir;
-                }
-            }
-            if (compacto.Contains("E2E", StringComparison.OrdinalIgnoreCase) && Directory.Exists(@"C:\AgenteConecta\E2E"))
-                return @"C:\AgenteConecta\E2E";
-            return "";
+            // Oficina 2 (Magdaleno): autodescubrimiento recursivo dentro de C:\AgenteConecta (priorizando repositorios con .git)
+            var resueltoMag = OfiaPcLocal.ResolverRepositorioMagdaleno(t.vchCodigoAgente, t.nvchProyecto, t.nvchRutaRepositorio);
+            return resueltoMag;
         }
 
         // Reglas de aislamiento centralizadas en OfiaPcLocal (Oficina 2 permite C:\AgenteConecta y C:\ReposGithub)
@@ -430,6 +401,11 @@ namespace OficinaIA.API.Services
         private static async Task<(bool Ok, string Detalle)> PrepararWorktreePermanenteAsync(
             string repo, string worktree, string rama, string folio, CancellationToken ct)
         {
+            if (!OfiaPcLocal.EsRepoGit(repo))
+            {
+                return (false, $"La carpeta detectada `{repo}` no tiene Git inicializado (falta `.git`). Clónala con `git clone` o ejecuta `git init && git add -A && git commit -m \"init\"` dentro de `{repo}`.");
+            }
+
             Directory.CreateDirectory(Path.GetDirectoryName(worktree)!);
             if (Directory.Exists(worktree) && (Directory.Exists(Path.Combine(worktree, ".git")) || File.Exists(Path.Combine(worktree, ".git"))))
             {
@@ -455,17 +431,26 @@ namespace OficinaIA.API.Services
                 ? cfgTimeout
                 : 1800;
 
+            var (_, imgsNota) = OfiaAdjuntoService.ExtraerEtiqueta(t.nvchNotaPatron);
+            var (_, imgsRes) = OfiaAdjuntoService.ExtraerEtiqueta(t.nvchResumenEjecutivo);
+            var visual = await OfiaAdjuntoService.PrepararContextoVisualCliAsync(
+                _config, oficina, t.vchFolio, worktree, imgsNota.Concat(imgsRes));
+
             var tieneIncidenciaPatron = (t.nvchNotaPatron ?? "").Contains("[INCIDENCIA DIRECCIÓN", StringComparison.OrdinalIgnoreCase);
             var bloqueIncidenciaPatron = "";
             if (tieneIncidenciaPatron)
             {
                 bloqueIncidenciaPatron =
-                    $"## PRIORIDAD MÁXIMA — CORRECCIÓN SOLICITADA POR DIRECCIÓN EN PRUEBAS REALES\n{t.nvchNotaPatron}\n\n" +
+                    $"## PRIORIDAD MÁXIMA — CORRECCIÓN SOLICITADA POR DIRECCIÓN EN PRUEBAS REALES\n{t.nvchNotaPatron}\n{visual.BloquePrompt}\n\n" +
                     (!string.IsNullOrWhiteSpace(sqlPendienteActual)
                         ? $"### Archivo SQL Pendiente Actual a Revisar y Corregir Directamente:\n`{sqlPendienteActual}`\n" +
                           "- OBLIGATORIO: Corrige directamente ese archivo `.sql` (sin ejecutarlo contra BD) asegurando que cada lote separado por `GO` sea 100% idempotente y NO contenga ninguna variable `@scalar` sin `DECLARE` fuera de un `CREATE/ALTER PROCEDURE`.\n" +
                           "- Sincroniza también cualquier cambio correspondiente en `.Share`, `Repository`, `Domain`, `Controllers` y Blazor dentro de tu worktree permanente.\n\n"
                         : "");
+            }
+            else if (!string.IsNullOrWhiteSpace(visual.BloquePrompt))
+            {
+                bloqueIncidenciaPatron = visual.BloquePrompt + "\n\n";
             }
 
             // En la PC de Alan (iIdOficina == 1): invoca ejecutar_orden_agy.py (modo ahorro de tokens + worktree fijo)
@@ -502,6 +487,11 @@ namespace OficinaIA.API.Services
                         {
                             argsAgy.Add("--sql-file");
                             argsAgy.Add(sqlPendienteActual);
+                        }
+                        if (!string.IsNullOrWhiteSpace(visual.CarpetaAdjuntos))
+                        {
+                            argsAgy.Add("--adjuntos-dir");
+                            argsAgy.Add(visual.CarpetaAdjuntos);
                         }
 
                         var resAgy = await CorrerProcesoAsync("python", argsAgy, worktree, timeoutEjecSeg, ct);

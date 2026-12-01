@@ -52,6 +52,7 @@ namespace OficinaIA.API.Controllers
         /// o ejecutarlo en Modo Turbo siguiendo Metodología Engrama y PlantillaPWA.
         /// </summary>
         [HttpPost("PostAsignarOrdenPatron")]
+        [RequestSizeLimit(15_728_640)]
         public async Task<IActionResult> PostAsignarOrdenPatron([FromBody] DtoOrdenDirectaPatron postModel)
         {
             var result = await _domain.AsignarOrdenDirectaPatronAsync(postModel);

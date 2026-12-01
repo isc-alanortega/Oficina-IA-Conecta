@@ -45,6 +45,7 @@ namespace OficinaIA.Share.DtoModels.OficinaModulo
         /// Valores: "PLAN_MAESTRO" (deja carpeta en Oficina del Patrón para revisión) | "MODO_TURBO" (aprueba y pasa directo a Worktree Lab).
         /// </summary>
         public string vchModalidad { get; set; } = "PLAN_MAESTRO";
+        public List<OficinaIA.Share.Objects.OficinaModulo.OfiaAdjuntoInput> Adjuntos { get; set; } = new();
     }
 
     public class DtoGetPropuestas
@@ -110,6 +111,7 @@ namespace OficinaIA.Share.DtoModels.OficinaModulo
         public int iIdOficinaSolicitante { get; set; }
         public string nvchInstruccionCambio { get; set; } = string.Empty;
         public string vchTokenPlano { get; set; } = string.Empty;
+        public List<OficinaIA.Share.Objects.OficinaModulo.OfiaAdjuntoInput> Adjuntos { get; set; } = new();
     }
 
     public class DtoActivarVersionPlan
@@ -126,5 +128,20 @@ namespace OficinaIA.Share.DtoModels.OficinaModulo
         public string vchTipoIncidencia { get; set; } = "SQL";
         public string nvchDetalleIncidencia { get; set; } = string.Empty;
         public string vchTokenPlano { get; set; } = string.Empty;
+        public List<OficinaIA.Share.Objects.OficinaModulo.OfiaAdjuntoInput> Adjuntos { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Consulta rápida en modo Solo Lectura al agente responsable de una propuesta
+    /// (no modifica archivos ni devuelve la solicitud a programación).
+    /// </summary>
+    public class DtoPreguntarAgentePropuesta
+    {
+        public int iIdPropuesta { get; set; }
+        public int iIdOficinaSolicitante { get; set; } = 1;
+        public string vchCategoriaPregunta { get; set; } = "ACCESO";
+        public string nvchPregunta { get; set; } = string.Empty;
+        public string vchTokenPlano { get; set; } = string.Empty;
+        public List<OficinaIA.Share.Objects.OficinaModulo.OfiaAdjuntoInput> Adjuntos { get; set; } = new();
     }
 }

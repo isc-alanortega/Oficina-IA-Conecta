@@ -132,6 +132,40 @@ namespace OficinaIA.Share.Objects.OficinaModulo
         public bool bIterandoNuevaVersion { get; set; }
         public string nvchInstruccionIteracionPendiente { get; set; } = string.Empty;
         public List<OfiaPropuestaPlanVersion> VersionesPlan { get; set; } = new();
+        public bool bConsultaEnCurso { get; set; }
+        public List<OfiaConsultaPropuesta> Consultas { get; set; } = new();
+        public List<string> ArchivosAdjuntos { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Imagen comprimida en cliente (Ctrl+V, Drag & Drop o Selector) lista para adjuntarse a una consulta o petición.
+    /// </summary>
+    public class OfiaAdjuntoInput
+    {
+        public string vchNombreOriginal { get; set; } = "captura.webp";
+        public string vchMimeType { get; set; } = "image/webp";
+        public string vchBase64Data { get; set; } = string.Empty;
+        public int iBytes { get; set; }
+    }
+
+    /// <summary>
+    /// Pregunta rápida en modo 100% Solo Lectura realizada por Dirección al agente en guardia,
+    /// sin cambiar el estatus del folio ni enviar al agente a reprogramar en su worktree.
+    /// </summary>
+    public class OfiaConsultaPropuesta
+    {
+        public string vchConsultaId { get; set; } = string.Empty;
+        public int iIdPropuesta { get; set; }
+        public int iIdOficinaSolicitante { get; set; } = 1;
+        public string nvchAutorPregunta { get; set; } = string.Empty;
+        public string vchCategoriaPregunta { get; set; } = "ACCESO";
+        public string nvchPregunta { get; set; } = string.Empty;
+        public string nvchRespuestaAgente { get; set; } = string.Empty;
+        public string vchMotorIa { get; set; } = string.Empty;
+        public bool bPendienteRespuesta { get; set; }
+        public DateTime dtPregunta { get; set; } = DateTime.UtcNow;
+        public DateTime? dtRespuesta { get; set; }
+        public List<string> ArchivosAdjuntos { get; set; } = new();
     }
 
     /// <summary>

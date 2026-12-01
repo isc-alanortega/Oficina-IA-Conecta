@@ -370,14 +370,39 @@ namespace OficinaIA.API.Services
             Ag(1, "agente-santiagoia", "Ing. SantiagoIA", "Santiago", "#8B5CF6", "Santiago", @"D:\Proyectos\SANTIAGOIA", "SCIA", false, 760, 470, "Santiago de la oficina de Alan.");
             Ag(1, "agente-qa-e2e", "Inspector QA", "QA", "#EF4444", "QA", @"D:\Proyectos\Test Proyecto", "", false, 900, 470, "Ala de Alan. QA.");
             Ag(1, "agente-estratega-ia", "Estratega IA", "Estratega", "#F59E0B", "Estratega", @"D:\Proyectos", "", false, 1030, 470, "Oficina de Alan.");
-            Ag(2, "agente-geoconecta", "Ing. GeoConecta", "Geo", "#10B981", "GeoConecta", @"C:\ReposGithub\GeoConecta\GeoConecta", "GCIA", true, 100, 310, "GeoConecta solo lectura. No se abre para escribir.");
-            Ag(2, "agente-conectanegocios", "Ing. Negocios", "Negocios", "#3B82F6", "Negocios", @"C:\ReposGithub\ConectaSoftware\ConectaNegocios", "CNIA", false, 230, 310, "Ala de Magdaleno. ConectaNegocios.");
-            Ag(2, "agente-conectalanding", "Esp. Landing", "Landing", "#EC4899", "Landing", @"C:\ReposGithub\ConectaSoftware\ConectaNegociosFrontPage", "", false, 360, 310, "Ala de Magdaleno. Landing.");
-            Ag(2, "agente-conectacontrol", "Ing. Control", "Control", "#0EA5E9", "Control", @"C:\ReposGithub\ConectaSoftware\ConectaControl", "", false, 100, 460, "Conecta Control.");
-            Ag(2, "agente-santiagoia", "Ing. SantiagoIA", "Santiago", "#8B5CF6", "Santiago", @"C:\ReposGithub\Santiago\SantiagoConectaIA", "SCIA", false, 230, 460, "Santiago de la oficina de Magdaleno.");
-            Ag(2, "agente-estratega-ia", "Estratega IA", "Estratega", "#F59E0B", "Estratega", @"C:\AgenteConecta", "", false, 360, 460, "Raíz C:\\AgenteConecta.");
-            Ag(2, "agente-qa-e2e", "Inspector QA", "QA", "#EF4444", "QA", @"C:\ReposGithub\ConectaSoftware\e2e", "", false, 150, 590, "E2E (e2e y e2e-admin).");
-            Ag(2, "agente-plantilla", "Ing. Plantilla", "Plantilla", "#14B8A6", "Plantilla", @"C:\ReposGithub\Templates\TemplatePWA", "", false, 310, 590, "Metodologia\\TemplatePWA.");
+            Ag(2, "agente-geoconecta", "Ing. GeoConecta", "Geo", "#10B981", "GeoConecta", @"C:\AgenteConecta\Conecta\GeoConecta", "GCIA", true, 100, 310, "GeoConecta solo lectura. No se abre para escribir.");
+            Ag(2, "agente-conectanegocios", "Ing. Negocios", "Negocios", "#3B82F6", "Negocios", @"C:\AgenteConecta\Conecta\ConectaNegocios", "CNIA", false, 230, 310, "Ala de Magdaleno. ConectaNegocios.");
+            Ag(2, "agente-conectalanding", "Esp. Landing", "Landing", "#EC4899", "Landing", @"C:\AgenteConecta\Conecta\LandingPages", "", false, 360, 310, "Ala de Magdaleno. Landing.");
+            Ag(2, "agente-conectacontrol", "Ing. Control", "Control", "#0EA5E9", "Control", @"C:\AgenteConecta\Conecta\ConectaControl", "", false, 100, 460, "Conecta Control.");
+            Ag(2, "agente-santiagoia", "Ing. SantiagoIA", "Santiago", "#8B5CF6", "Santiago", @"C:\AgenteConecta\Conecta\SantiagoConectaIA", "SCIA", false, 230, 460, "Santiago de la oficina de Magdaleno.");
+            Ag(2, "agente-estratega-ia", "Estratega IA", "Estratega", "#F59E0B", "Estratega", @"C:\AgenteConecta\Metodologia", "", false, 360, 460, "Raíz C:\\AgenteConecta.");
+            Ag(2, "agente-qa-e2e", "Inspector QA", "QA", "#EF4444", "QA", @"C:\AgenteConecta\E2E", "", false, 150, 590, "E2E (e2e y e2e-admin).");
+            Ag(2, "agente-plantilla", "Ing. Plantilla", "Plantilla", "#14B8A6", "Plantilla", @"C:\AgenteConecta\Metodologia\TemplatePWA", "", false, 310, 590, "Metodologia\\TemplatePWA.");
+        }
+
+        public async Task AutodetectarRutasMagdalenoSiAplicaAsync(int oficinaLocal)
+        {
+            if (oficinaLocal != 2 || !Directory.Exists(@"C:\AgenteConecta"))
+                return;
+
+            List<OfiaAgenteEstado> agentesMag;
+            lock (_gate)
+            {
+                agentesMag = _agentes.Where(a => a.iIdOficina == 2 && !a.bSoloLectura).Select(ClonarAgente).ToList();
+            }
+
+            foreach (var ag in agentesMag)
+            {
+                var real = OfiaPcLocal.ResolverRepositorioMagdaleno(ag.vchCodigoAgente, ag.nvchProyectoObjetivo, ag.nvchRutaRepositorio);
+                if (!string.IsNullOrWhiteSpace(real) && !string.Equals(real, ag.nvchRutaRepositorio, StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        await ActualizarRutaAsync(2, ag.vchCodigoAgente, real);
+                    }
+                    catch { }
+                }
+            }
         }
 
         private Task IntentarCargarOifaAsync() => RefrescarSiCambioAsync();
@@ -404,6 +429,7 @@ namespace OficinaIA.API.Services
                     return false;
 
                 await OfiaPlanVersionStore.EnriquecerCargaAsync(cs, OfiaPcLocal.Id(_config), carga.Propuestas);
+                await OfiaConsultaAgenteService.EnriquecerCargaAsync(cs, OfiaPcLocal.Id(_config), carga.Propuestas);
 
                 lock (_gate)
                 {
@@ -566,7 +592,9 @@ namespace OficinaIA.API.Services
             var prop = await OfiaCampusSql.PorTokenAsync(cs, hash);
             if (prop != null)
             {
-                await OfiaPlanVersionStore.EnriquecerCargaAsync(cs, OfiaPcLocal.Id(_config), new List<OfiaPropuesta> { prop });
+                var listaUnica = new List<OfiaPropuesta> { prop };
+                await OfiaPlanVersionStore.EnriquecerCargaAsync(cs, OfiaPcLocal.Id(_config), listaUnica);
+                await OfiaConsultaAgenteService.EnriquecerCargaAsync(cs, OfiaPcLocal.Id(_config), listaUnica);
             }
             return prop;
         }
@@ -581,8 +609,31 @@ namespace OficinaIA.API.Services
             return await OfiaPlanVersionStore.ObtenerVersionesAsync(_config, prop, iIdPropuesta);
         }
 
+        public async Task GuardarAdjuntosOrdenNuevaAsync(OfiaPropuesta prop, IList<OfiaAdjuntoInput>? adjuntos)
+        {
+            if (adjuntos == null || adjuntos.Count == 0 || string.IsNullOrWhiteSpace(prop.vchFolio))
+                return;
+
+            var ofiLocal = OfiaPcLocal.Id(_config);
+            var guardados = await OfiaAdjuntoService.GuardarAdjuntosAsync(
+                _config, ofiLocal, prop.iIdPropuesta, prop.vchFolio,
+                prop.iIdAgenteAutor, prop.iIdOficinaAutor > 0 ? prop.iIdOficinaAutor : prop.iIdOficinaDestino, adjuntos);
+
+            if (guardados.Count == 0) return;
+
+            lock (_gate)
+            {
+                var pMem = _propuestas.FirstOrDefault(x => x.iIdPropuesta == prop.iIdPropuesta);
+                if (pMem != null)
+                {
+                    pMem.ArchivosAdjuntos = pMem.ArchivosAdjuntos.Concat(guardados).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                }
+            }
+            _huellaSql = null;
+        }
+
         public async Task<(bool Ok, string Mensaje, int VersionDestino)> SolicitarIteracionPlanAsync(
-            int iIdPropuesta, int? iVersionBase, int iIdOficinaSolicitante, string instruccionCambio, string? tokenPlano = null)
+            int iIdPropuesta, int? iVersionBase, int iIdOficinaSolicitante, string instruccionCambio, string? tokenPlano = null, IList<OfiaAdjuntoInput>? adjuntos = null)
         {
             OfiaPropuesta? prop;
             lock (_gate)
@@ -597,8 +648,19 @@ namespace OficinaIA.API.Services
             if (prop == null)
                 return (false, "No se encontró la solicitud indicada.", 0);
 
+            var instruccionFinal = (instruccionCambio ?? string.Empty).Trim();
+            if (adjuntos != null && adjuntos.Count > 0)
+            {
+                var guardados = await OfiaAdjuntoService.GuardarAdjuntosAsync(
+                    _config, OfiaPcLocal.Id(_config), prop.iIdPropuesta, prop.vchFolio,
+                    prop.iIdAgenteAutor, prop.iIdOficinaAutor, adjuntos);
+                if (string.IsNullOrWhiteSpace(instruccionFinal) && guardados.Count > 0)
+                    instruccionFinal = "Ajusta el Plan Maestro tomando en cuenta las capturas de pantalla adjuntas.";
+                instruccionFinal = OfiaAdjuntoService.AdjuntarEtiqueta(instruccionFinal, guardados);
+            }
+
             var res = await OfiaPlanVersionStore.SolicitarIteracionAsync(
-                _config, prop, iVersionBase, iIdOficinaSolicitante, instruccionCambio, tokenPlano);
+                _config, prop, iVersionBase, iIdOficinaSolicitante, instruccionFinal, tokenPlano);
 
             if (res.Ok)
             {
@@ -651,17 +713,38 @@ namespace OficinaIA.API.Services
         public void InvalidarHuellaSql() => _huellaSql = null;
 
         public async Task<(bool Ok, string Mensaje, string NuevoEstatus)> ResolverPruebasPatronAsync(
-            int iIdPropuesta, bool aprobarCierre, string tipoIncidencia, string detalleIncidencia, string? tokenPlano = null)
+            int iIdPropuesta, bool aprobarCierre, string tipoIncidencia, string detalleIncidencia, string? tokenPlano = null, IList<OfiaAdjuntoInput>? adjuntos = null)
         {
-            if (!aprobarCierre && (string.IsNullOrWhiteSpace(detalleIncidencia) || detalleIncidencia.Trim().Length < 5))
-                return (false, "Describe el error o detalle encontrado al probar para que el agente pueda corregirlo.", "");
+            var tieneAdjuntos = adjuntos != null && adjuntos.Count > 0;
+            var detalleFinal = (detalleIncidencia ?? string.Empty).Trim();
+            if (!aprobarCierre && detalleFinal.Length < 3 && !tieneAdjuntos)
+                return (false, "Describe el error o pega una captura de pantalla (Ctrl+V) para que el agente pueda corregirlo.", "");
+            if (!aprobarCierre && string.IsNullOrWhiteSpace(detalleFinal) && tieneAdjuntos)
+                detalleFinal = "Analiza y corrige el error o detalle visual mostrado en la(s) captura(s) de pantalla adjunta(s).";
+
+            if (!aprobarCierre && tieneAdjuntos)
+            {
+                var pActual = PropuestaCompletaPorId(iIdPropuesta);
+                if (pActual == null)
+                {
+                    await RefrescarSiCambioAsync();
+                    pActual = PropuestaCompletaPorId(iIdPropuesta);
+                }
+                if (pActual != null)
+                {
+                    var guardados = await OfiaAdjuntoService.GuardarAdjuntosAsync(
+                        _config, OfiaPcLocal.Id(_config), pActual.iIdPropuesta, pActual.vchFolio,
+                        pActual.iIdAgenteAutor, pActual.iIdOficinaAutor, adjuntos);
+                    detalleFinal = OfiaAdjuntoService.AdjuntarEtiqueta(detalleFinal, guardados);
+                }
+            }
 
             var cs = OfiaCampusSql.Cadena(_config);
             if (!string.IsNullOrWhiteSpace(cs))
             {
                 var hash = string.IsNullOrWhiteSpace(tokenPlano) ? null : OfiaCampusSql.Sha(tokenPlano.Trim());
                 var r = await OfiaCampusSql.ResolverPruebasPatronAsync(
-                    cs!, iIdPropuesta, aprobarCierre, tipoIncidencia ?? "PRUEBAS", detalleIncidencia ?? "", hash);
+                    cs!, iIdPropuesta, aprobarCierre, tipoIncidencia ?? "PRUEBAS", detalleFinal, hash);
                 if (!r.Ok)
                     return (false, "No se pudo actualizar la solicitud (verifica su estado actual).", r.NuevoEstatus);
 
@@ -689,6 +772,83 @@ namespace OficinaIA.API.Services
                 p.nvchNotaPatron = $"[INCIDENCIA DIRECCIÓN | {tipoIncidencia}]\n{detalleIncidencia}";
                 return (true, $"Solicitud {p.vchFolio} devuelta al agente para corrección.", "CORRIGIENDO_ERRORES");
             }
+        }
+
+        public OfiaPropuesta? PropuestaCompletaPorId(int iIdPropuesta)
+        {
+            lock (_gate)
+            {
+                var p = _propuestas.FirstOrDefault(x => x.iIdPropuesta == iIdPropuesta);
+                if (p == null) return null;
+                return new OfiaPropuesta
+                {
+                    iIdPropuesta = p.iIdPropuesta,
+                    vchFolio = p.vchFolio,
+                    iIdAgenteAutor = p.iIdAgenteAutor,
+                    iIdOficinaAutor = p.iIdOficinaAutor,
+                    iIdOficinaDestino = p.iIdOficinaDestino,
+                    vchCodigoAgente = p.vchCodigoAgente,
+                    nvchNombreAgente = p.nvchNombreAgente,
+                    nvchProyecto = p.nvchProyecto,
+                    nvchTitulo = p.nvchTitulo,
+                    nvchResumenEjecutivo = p.nvchResumenEjecutivo,
+                    nvchPlanMaestroMarkdown = p.nvchPlanMaestroMarkdown,
+                    nvchRutaArchivoPlan = p.nvchRutaArchivoPlan,
+                    nvchRutaWorktree = p.nvchRutaWorktree,
+                    nvchRutaScriptSqlPendiente = p.nvchRutaScriptSqlPendiente,
+                    vchRamaGit = p.vchRamaGit,
+                    nvchResumenEjecucion = p.nvchResumenEjecucion,
+                    nvchNotaPatron = p.nvchNotaPatron,
+                    vchEstatus = p.vchEstatus,
+                    Consultas = p.Consultas.ToList()
+                };
+            }
+        }
+
+        public async Task<(bool Ok, string Mensaje)> PreguntarAgentePropuestaAsync(
+            int iIdPropuesta,
+            int iIdOficinaSolicitante,
+            string categoria,
+            string pregunta,
+            string? tokenPlano = null,
+            IList<OfiaAdjuntoInput>? adjuntos = null)
+        {
+            var prop = PropuestaCompletaPorId(iIdPropuesta);
+            if (prop == null)
+            {
+                await RefrescarSiCambioAsync();
+                prop = PropuestaCompletaPorId(iIdPropuesta);
+            }
+            if (prop == null)
+                return (false, "No se encontró la solicitud indicada.");
+
+            var res = await OfiaConsultaAgenteService.RegistrarPreguntaAsync(
+                _config, prop, iIdOficinaSolicitante, categoria, pregunta, tokenPlano, adjuntos);
+
+            if (!res.Ok)
+                return (false, res.Mensaje);
+
+            if (res.Consulta != null)
+            {
+                lock (_gate)
+                {
+                    var pMem = _propuestas.FirstOrDefault(x => x.iIdPropuesta == iIdPropuesta);
+                    if (pMem != null)
+                    {
+                        pMem.Consultas.Add(res.Consulta);
+                        pMem.bConsultaEnCurso = true;
+                    }
+                    var ag = _agentes.FirstOrDefault(a => a.iIdAgente == prop.iIdAgenteAutor);
+                    if (ag != null && ag.vchZonaActual == "OFICINA_PATRON")
+                    {
+                        ag.nvchPensamientoActual = $"Revisando código y BD en solo lectura para responder duda de Dirección sobre {prop.vchFolio}...";
+                    }
+                }
+            }
+
+            _huellaSql = null;
+            await RefrescarSiCambioAsync();
+            return (true, res.Mensaje);
         }
 
         public OfiaPropuesta? PropuestaPorId(int iIdPropuesta)

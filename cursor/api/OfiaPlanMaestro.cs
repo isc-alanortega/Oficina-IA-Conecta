@@ -76,10 +76,17 @@ namespace OficinaIA.API.Services
                 ? Redactar(ordenLimpia, idea, modalidad, proyecto, repo, esquema, reglas, archivos, objetos, numeroVersion)
                 : RedactarRefinamiento(ordenLimpia, idea, modalidad, proyecto, repo, esquema, reglas, archivos, objetos, refinamiento);
 
+            var (_, imgsIdea) = OfiaAdjuntoService.ExtraerEtiqueta(orden.nvchIdea);
+            var (_, imgsRef) = OfiaAdjuntoService.ExtraerEtiqueta(refinamiento?.InstruccionCambio);
+            var visual = await OfiaAdjuntoService.PrepararContextoVisualCliAsync(
+                config, oficina, ordenLimpia.vchFolio, null, imgsIdea.Concat(imgsRef));
+            if (!string.IsNullOrWhiteSpace(visual.BloquePrompt))
+                local += "\n" + visual.BloquePrompt;
+
             var timeoutSeg = int.TryParse(config["OficinaIA:PlanTimeoutSegundos"], out var tCfg) && tCfg >= 60 ? tCfg : 600;
             var (ia, motor) = await PedirIaAsync(
                 oficina, local, repo, proyecto, ordenLimpia.vchFolio, ordenLimpia.nvchTitulo,
-                modalidad, timeoutSeg, refinamiento, logDiagnostico, ct);
+                modalidad, timeoutSeg, refinamiento, logDiagnostico, ct, visual.CarpetaAdjuntos, visual.RutasImagenes);
 
             var usoIa = !string.IsNullOrWhiteSpace(ia);
             if (refinamiento != null && !usoIa)
@@ -197,35 +204,10 @@ namespace OficinaIA.API.Services
                 return "";
             }
 
-            // Oficina 2 (Magdaleno): buscar en C:\ReposGithub\* y C:\AgenteConecta\* (excluyendo GeoConecta y OficinaIA)
-            var directosMag = low switch
-            {
-                var s when s.Contains("negocio") => new[] { @"C:\ReposGithub\ConectaSoftware\ConectaNegocios", @"C:\AgenteConecta\Conecta\ConectaNegocios" },
-                var s when s.Contains("control") => new[] { @"C:\ReposGithub\ConectaSoftware\ConectaControl", @"C:\AgenteConecta\Conecta\ConectaControl" },
-                var s when s.Contains("landing") || s.Contains("front") => new[] { @"C:\AgenteConecta\Conecta\LandingPages", @"C:\ReposGithub\ConectaSoftware\ConectaNegociosFrontPage" },
-                var s when s.Contains("santiago") => new[] { @"C:\ReposGithub\Santiago\SantiagoConectaIA", @"C:\AgenteConecta\Conecta\SantiagoConectaIA" },
-                var s when s.Contains("plantilla") || s.Contains("template") => new[] { @"C:\ReposGithub\Templates\TemplatePWA" },
-                var s when s.Contains("e2e") || s.Contains("qa") || s.Contains("test") => new[] { @"C:\ReposGithub\ConectaSoftware\e2e", @"C:\AgenteConecta\E2E" },
-                _ => Array.Empty<string>()
-            };
-            foreach (var d in directosMag)
-            {
-                if (Directory.Exists(d) && !OfiaPcLocal.EsRutaBloqueada(d, oficina))
-                    return d;
-            }
-
-            foreach (var raizBusqueda in new[] { @"C:\ReposGithub\ConectaSoftware", @"C:\ReposGithub\Santiago", @"C:\ReposGithub\Templates", @"C:\AgenteConecta\Conecta" })
-            {
-                if (!Directory.Exists(raizBusqueda)) continue;
-                foreach (var dir in Directory.GetDirectories(raizBusqueda))
-                {
-                    var nombre = Path.GetFileName(dir);
-                    if (nombre.StartsWith('.') || OfiaPcLocal.EsRutaBloqueada(dir, oficina)) continue;
-                    if (nombre.Equals(proyecto, StringComparison.OrdinalIgnoreCase)
-                        || (!string.IsNullOrWhiteSpace(compacto) && (nombre.Contains(compacto, StringComparison.OrdinalIgnoreCase) || compacto.Contains(nombre, StringComparison.OrdinalIgnoreCase))))
-                        return dir;
-                }
-            }
+            // Oficina 2 (Magdaleno): autodescubrimiento recursivo dentro de C:\AgenteConecta (Conecta, E2E, Metodologia, etc.)
+            var resueltoMag = OfiaPcLocal.ResolverRepositorioMagdaleno("", proyecto, ruta);
+            if (!string.IsNullOrWhiteSpace(resueltoMag))
+                return resueltoMag;
             return "";
         }
 
@@ -249,7 +231,12 @@ namespace OficinaIA.API.Services
             var propio = Path.Combine(basePlugin, "agents", codigo + ".md");
             var plantilla = oficina == 1
                 ? @"D:\Proyectos\PlantillaPWA\AGENTS.md"
-                : @"C:\ReposGithub\Templates\TemplatePWA\AGENTS.md";
+                : new[]
+                {
+                    @"C:\AgenteConecta\Metodologia\TemplatePWA\AGENTS.md",
+                    @"C:\AgenteConecta\Metodologia\PlantillaPWA\AGENTS.md",
+                    @"C:\ReposGithub\Templates\TemplatePWA\AGENTS.md"
+                }.FirstOrDefault(File.Exists) ?? @"C:\AgenteConecta\Metodologia\TemplatePWA\AGENTS.md";
 
             partes.Add(File.Exists(estratega) ? $"- Estratega IA: `{estratega}`" : "- Estratega IA: reglas integradas");
             partes.Add(File.Exists(skill) ? $"- Skill Plan Maestro: `{skill}`" : "- Skill Plan Maestro: flujo Engrama estándar");
@@ -654,7 +641,9 @@ WHERE s.name = @S AND p.name = @P;";
             int timeoutSegundos,
             RefinamientoInfo? refinamiento,
             Action<string>? logDiagnostico,
-            CancellationToken ct)
+            CancellationToken ct,
+            string carpetaAdjuntos = "",
+            IReadOnlyList<string>? rutasImagenes = null)
         {
             var (cliKind, cliBin) = ResolverCliParaOficina(oficina);
             if (cliBin == null)
@@ -707,8 +696,13 @@ WHERE s.name = @S AND p.name = @P;";
                           $"(b) Entrega el Plan Maestro `v{refinamiento.VersionDestino}` 100% COMPLETO y AUTOCONTENIDO de principio a fin (NO resumas ni omitas las partes válidas de `v{refinamiento.VersionBase}`, porque `v{refinamiento.VersionBase}` quedará deshabilitada y el ejecutor leerá únicamente `v{refinamiento.VersionDestino}`); " +
                           "(c) Actualiza el bloque ```sql ... ``` idempotente completo si los ajustes impactan Base de Datos. ";
 
+                    var bloqueVisualPlan = rutasImagenes != null && rutasImagenes.Count > 0
+                        ? $"MUY IMPORTANTE (VISIÓN MULTIMODAL): Dirección adjuntó {rutasImagenes.Count} captura(s) de pantalla: {string.Join(", ", rutasImagenes.Select(r => $"`{r}`"))}. USA `read_file` sobre cada una de esas rutas de imagen para inspeccionarlas visualmente e incorporar tus hallazgos visuales al Plan Maestro. "
+                        : "";
+
                     var promptAgy =
                         "Eres Arquitecto Principal del Ecosistema Engrama + agente-estratega-ia. " +
+                        bloqueVisualPlan +
                         instruccionModo +
                         $"SEGUNDO usa EXCLUSIVAMENTE tus herramientas nativas de lectura de archivos (`read_file`, `grep_search`, `find_by_name`, `list_dir`) sobre `{workDir}` para inspeccionar los archivos reales relevantes (.Share, Repository, Domain, Controllers, PWA y Worker/SQL si existen). " +
                         "REGLAS ESTRICTAS DE ENTORNO HEADLESS: " +
@@ -733,6 +727,7 @@ WHERE s.name = @S AND p.name = @P;";
 
                     var dirsExtra = new[]
                     {
+                        carpetaAdjuntos,
                         pluginDir,
                         @"D:\Proyectos\Regla-MetodologiaEngrama",
                         @"D:\Proyectos\PlantillaPWA"
