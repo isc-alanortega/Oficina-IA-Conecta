@@ -191,7 +191,7 @@ namespace OficinaIA.API.Services
             }
         }
 
-        public OfiaPropuesta CrearOrdenEnSala(int iIdOficina, string codigoAgente, string titulo, string instruccion, string modalidad, int iIdOficinaDestino = 0)
+        public (OfiaPropuesta Propuesta, bool EsNueva) CrearOrdenEnSala(int iIdOficina, string codigoAgente, string titulo, string instruccion, string modalidad, int iIdOficinaDestino = 0)
         {
             lock (_gate)
             {
@@ -200,6 +200,18 @@ namespace OficinaIA.API.Services
                 var est = _agentes.FirstOrDefault(a => a.iIdOficina == iIdOficina && a.vchCodigoAgente == "agente-estratega-ia");
                 var destino = iIdOficinaDestino > 0 ? iIdOficinaDestino : iIdOficina;
                 var modo = string.IsNullOrWhiteSpace(modalidad) ? "PLAN_MAESTRO" : modalidad.Trim();
+                var repetida = _propuestas
+                    .Where(p => p.iIdOficinaAutor == iIdOficina
+                        && string.Equals(p.vchCodigoAgente, ag.vchCodigoAgente, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(p.nvchTitulo, titulo, StringComparison.Ordinal)
+                        && string.Equals(p.nvchResumenEjecutivo, instruccion, StringComparison.Ordinal)
+                        && p.vchEstatus is "PLANEANDO" or "PENDIENTE_FIRMA_PATRON"
+                        && (DateTime.UtcNow - p.dtCreacion).TotalMinutes < 3)
+                    .OrderBy(p => p.dtCreacion)
+                    .FirstOrDefault();
+                if (repetida != null)
+                    return (repetida, false);
+
                 ag.vchZonaActual = "SALA_JUNTAS";
                 ag.vchEstadoAnimacion = "MEETING";
                 ag.nvchPensamientoActual = "En la sala de juntas, armando el plan maestro con el estratega.";
@@ -232,7 +244,7 @@ namespace OficinaIA.API.Services
                 };
                 _propuestas.Add(prop);
                 Evento(destino, ag, prop.iIdPropuesta, "PLANEANDO", $"Sala de juntas {folio}: {titulo}");
-                return prop;
+                return (prop, true);
             }
         }
 
@@ -754,9 +766,12 @@ namespace OficinaIA.API.Services
                 var msgOk = aprobarCierre
                     ? $"Pruebas confirmadas en {r.Folio}. Caso cerrado y agente liberado a la Sala Recreativa."
                     : $"Incidencia registrada en {r.Folio}. El agente regresó a su estación para corregir el código/SQL.";
+                if (aprobarCierre)
+                    msgOk += " " + await IntegrarEntregaAutorizadaAsync(iIdPropuesta);
                 return (true, msgOk, r.NuevoEstatus);
             }
 
+            string folioMemoria = "";
             lock (_gate)
             {
                 var p = _propuestas.FirstOrDefault(x => x.iIdPropuesta == iIdPropuesta);
@@ -765,13 +780,48 @@ namespace OficinaIA.API.Services
                 {
                     p.vchEstatus = "COMPLETADO";
                     p.dtFinEjecucion = DateTime.UtcNow;
-                    return (true, $"Caso {p.vchFolio} confirmado y cerrado.", "COMPLETADO");
+                    folioMemoria = p.vchFolio;
                 }
-                p.vchEstatus = "CORRIGIENDO_ERRORES";
-                p.dtFinEjecucion = null;
-                p.nvchNotaPatron = $"[INCIDENCIA DIRECCIÓN | {tipoIncidencia}]\n{detalleIncidencia}";
-                return (true, $"Solicitud {p.vchFolio} devuelta al agente para corrección.", "CORRIGIENDO_ERRORES");
+                else
+                {
+                    p.vchEstatus = "CORRIGIENDO_ERRORES";
+                    p.dtFinEjecucion = null;
+                    p.nvchNotaPatron = $"[INCIDENCIA DIRECCIÓN | {tipoIncidencia}]\n{detalleIncidencia}";
+                    return (true, $"Solicitud {p.vchFolio} devuelta al agente para corrección.", "CORRIGIENDO_ERRORES");
+                }
             }
+
+            var entregaMemoria = await IntegrarEntregaAutorizadaAsync(iIdPropuesta);
+            return (true, $"Caso {folioMemoria} confirmado y cerrado. {entregaMemoria}", "COMPLETADO");
+        }
+
+        private async Task<string> IntegrarEntregaAutorizadaAsync(int iIdPropuesta)
+        {
+            var prop = PropuestaCompletaPorId(iIdPropuesta);
+            if (prop == null)
+                return "No encontré la solicitud para pasarla al repo.";
+
+            OfiaAgenteEstado? ag;
+            lock (_gate)
+                ag = _agentes.FirstOrDefault(a => a.iIdAgente == prop.iIdAgenteAutor);
+            if (ag == null)
+                return "No encontré el agente para pasar la entrega al repo.";
+            if (ag.bSoloLectura)
+                return "El agente es de solo lectura; su repo no se modificó.";
+
+            var repo = ag.nvchRutaRepositorio ?? "";
+            if (!OfiaPcLocal.EsRepoGit(repo) && ag.iIdOficina == 2)
+            {
+                var resuelto = OfiaPcLocal.ResolverRepositorioMagdaleno(ag.vchCodigoAgente, ag.nvchProyectoObjetivo, repo);
+                if (!string.IsNullOrWhiteSpace(resuelto)) repo = resuelto;
+            }
+
+            var worktree = prop.nvchRutaWorktree;
+            if (string.IsNullOrWhiteSpace(worktree) || !Directory.Exists(worktree))
+                worktree = Path.Combine(OfiaPcLocal.Raiz(ag.iIdOficina), ".worktrees", ag.vchCodigoAgente);
+
+            var entrega = await OfiaEntregaRepo.PasarAsync(repo, worktree, prop.vchFolio);
+            return entrega.Detalle;
         }
 
         public OfiaPropuesta? PropuestaCompletaPorId(int iIdPropuesta)

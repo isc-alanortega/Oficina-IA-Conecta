@@ -605,8 +605,8 @@
                                     </DialogContent>
                                     <DialogActions>
                                         <button type="button" class="ios-btn" @onclick="@(() => _mostrarModalOrden = false)">Cancelar</button>
-                                        <button type="button" class="ios-btn ios-btn-primary" @onclick="EnviarOrdenDirectaPatronAsync">
-                                            Enviar Solicitud
+                                        <button type="button" class="ios-btn ios-btn-primary" disabled="@_ordenEnviando" @onclick="EnviarOrdenDirectaPatronAsync">
+                                            @(_ordenEnviando ? "Enviando..." : "Enviar Solicitud")
                                         </button>
                                     </DialogActions>
                                 </MudDialog>
@@ -725,6 +725,7 @@
     private bool _mostrarEscritorioPatron;
     private bool _mostrarConfigModal;
     private bool _mostrarModalOrden;
+    private bool _ordenEnviando;
     private DtoSaveConfiguracionOficina _cfgForm = new();
     private DtoOrdenDirectaPatron _ordenForm = new();
 
@@ -2673,12 +2674,16 @@ StringComparison.OrdinalIgnoreCase));
 
     private async Task EnviarOrdenDirectaPatronAsync()
     {
+        if (_ordenEnviando) return;
         if (string.IsNullOrWhiteSpace(_ordenForm.nvchInstruccion) && (_ordenForm.Adjuntos == null || _ordenForm.Adjuntos.Count == 0))
         {
             Snackbar.Add("Describe la solicitud o pega una captura de pantalla con Ctrl+V.", Severity.Warning);
             return;
         }
 
+        _ordenEnviando = true;
+        try
+        {
         var agTarget = $"{_ordenForm.iIdOficina}:{_ordenForm.vchCodigoAgente}";
         var res = await Main.PostAsignarOrdenPatronAsync(_ordenForm);
         _mostrarModalOrden = false;
@@ -2690,6 +2695,11 @@ StringComparison.OrdinalIgnoreCase));
             await SeguirMonito3DAsync(agTarget);
         }
         Snackbar.Add(LimpiarEmojis(res.vchMessage), Severity.Success);
+        }
+        finally
+        {
+            _ordenEnviando = false;
+        }
     }
 
     private async Task ConectarSignalRAsync()

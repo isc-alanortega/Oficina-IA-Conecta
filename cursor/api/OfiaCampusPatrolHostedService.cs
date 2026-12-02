@@ -203,21 +203,6 @@ namespace OficinaIA.API.Services
             }
 
             Explorar(raiz, 0);
-
-            // Respaldo secundario por si aún quedara algo en C:\ReposGithub
-            if (Directory.Exists(@"C:\ReposGithub"))
-            {
-                foreach (var sub in new[] { @"C:\ReposGithub\ConectaSoftware", @"C:\ReposGithub\Santiago", @"C:\ReposGithub\Templates" })
-                {
-                    if (!Directory.Exists(sub)) continue;
-                    foreach (var d in Directory.GetDirectories(sub))
-                    {
-                        if (!EsRutaBloqueada(d, 2) && !resultado.Contains(d, StringComparer.OrdinalIgnoreCase))
-                            resultado.Add(d);
-                    }
-                }
-            }
-
             return resultado;
         }
 
@@ -300,9 +285,7 @@ namespace OficinaIA.API.Services
             {
                 if (full.StartsWith(@"D:\Proyectos", StringComparison.OrdinalIgnoreCase))
                     return true;
-                var permitidaMag = full.StartsWith(@"C:\AgenteConecta", StringComparison.OrdinalIgnoreCase)
-                    || full.StartsWith(@"C:\ReposGithub", StringComparison.OrdinalIgnoreCase);
-                return !permitidaMag;
+                return !full.StartsWith(@"C:\AgenteConecta", StringComparison.OrdinalIgnoreCase);
             }
 
             return full.StartsWith(@"C:\AgenteConecta", StringComparison.OrdinalIgnoreCase)
@@ -339,7 +322,7 @@ namespace OficinaIA.API.Services
             var path = Environment.GetEnvironmentVariable("PATH") ?? "";
             foreach (var dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
             {
-                foreach (var n in new[] { "cursor-agent.cmd", "cursor-agent.exe", "cursor-agent.ps1", "agent.exe" })
+                foreach (var n in new[] { "cursor-agent.cmd", "cursor-agent.exe", "cursor-agent.ps1", "agent.cmd", "agent.exe" })
                 {
                     var cand = Path.Combine(dir.Trim(), n);
                     if (File.Exists(cand)) return cand;
@@ -348,8 +331,12 @@ namespace OficinaIA.API.Services
             var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             foreach (var cand in new[]
             {
+                Path.Combine(localApp, "cursor-agent", "cursor-agent.cmd"),
+                Path.Combine(localApp, "cursor-agent", "agent.cmd"),
+                Path.Combine(localApp, "cursor-agent", "cursor-agent.ps1"),
                 Path.Combine(localApp, "Programs", "cursor", "resources", "app", "bin", "cursor-agent.cmd"),
-                Path.Combine(localApp, "cursor-agent", "cursor-agent.exe")
+                Path.Combine(localApp, "cursor-agent", "cursor-agent.exe"),
+                Path.Combine(localApp, "cursor-agent", "agent.exe")
             })
             {
                 if (File.Exists(cand)) return cand;
@@ -362,6 +349,64 @@ namespace OficinaIA.API.Services
                 if (ps1 != null) return ps1;
             }
             return null;
+        }
+
+        /// <summary>
+        /// cursor-agent.cmd reinterpreta la línea con cmd.exe y corta el prompt en el primer salto de línea.
+        /// El .ps1 hermano recibe el argumento completo.
+        /// </summary>
+        public static (string Exe, string[] Prefijo) LanzamientoCursor(string cli)
+        {
+            var ps1 = cli;
+            if (cli.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase))
+            {
+                var hermano = Path.Combine(Path.GetDirectoryName(cli) ?? "", Path.GetFileNameWithoutExtension(cli) + ".ps1");
+                if (File.Exists(hermano)) ps1 = hermano;
+            }
+
+            if (ps1.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
+                return ("powershell.exe", new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1 });
+
+            return (cli, Array.Empty<string>());
+        }
+
+        /// <summary>
+        /// El plan maestro necesita el markdown en stdout. powershell.exe reempaqueta esa salida y la oficina la pierde.
+        /// node.exe + index.js entrega el documento completo.
+        /// </summary>
+        public static (string Exe, string[] Prefijo) LanzamientoCursorNodo(string cli)
+        {
+            var raiz = Path.GetDirectoryName(cli) ?? "";
+            if (raiz.Contains($"{Path.DirectorySeparatorChar}versions{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                raiz = Directory.GetParent(raiz)?.Parent?.FullName ?? raiz;
+
+            var versions = Path.Combine(raiz, "versions");
+            if (!Directory.Exists(versions))
+                return LanzamientoCursor(cli);
+
+            string? elegido = null;
+            var mejor = 0;
+            foreach (var dir in Directory.GetDirectories(versions))
+            {
+                var nombre = Path.GetFileName(dir);
+                var fecha = nombre.Split('-')[0].Split('.');
+                if (fecha.Length != 3) continue;
+                if (!int.TryParse(fecha[0], out var anio) || !int.TryParse(fecha[1], out var mes) || !int.TryParse(fecha[2], out var dia))
+                    continue;
+                var marca = anio * 10000 + mes * 100 + dia;
+                var node = Path.Combine(dir, "node.exe");
+                var index = Path.Combine(dir, "index.js");
+                if (marca >= mejor && File.Exists(node) && File.Exists(index))
+                {
+                    mejor = marca;
+                    elegido = dir;
+                }
+            }
+
+            if (elegido == null)
+                return LanzamientoCursor(cli);
+
+            return (Path.Combine(elegido, "node.exe"), new[] { Path.Combine(elegido, "index.js") });
         }
     }
 

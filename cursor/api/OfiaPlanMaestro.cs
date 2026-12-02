@@ -652,6 +652,7 @@ WHERE s.name = @S AND p.name = @P;";
             var motor = cliKind == "agy" ? "Antigravity CLI" : "Cursor CLI";
             var temp = Path.Combine(Path.GetTempPath(), "ofia-plan-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(temp);
+            string? contextoEnRepo = null;
 
             try
             {
@@ -662,9 +663,12 @@ WHERE s.name = @S AND p.name = @P;";
                 var workDir = Directory.Exists(repo) ? repo : temp;
                 var numVer = refinamiento?.VersionDestino ?? 1;
 
+                (string Exe, string[] Prefijo) lanzamiento = cliKind == "cursor"
+                    ? OfiaPcLocal.LanzamientoCursorNodo(cliBin)
+                    : (cliBin, Array.Empty<string>());
                 var psi = new ProcessStartInfo
                 {
-                    FileName = cliBin.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase) ? "powershell.exe" : cliBin,
+                    FileName = lanzamiento.Exe,
                     RedirectStandardInput = true,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
@@ -675,14 +679,8 @@ WHERE s.name = @S AND p.name = @P;";
                     WorkingDirectory = workDir
                 };
 
-                if (cliBin.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
-                {
-                    psi.ArgumentList.Add("-NoProfile");
-                    psi.ArgumentList.Add("-ExecutionPolicy");
-                    psi.ArgumentList.Add("Bypass");
-                    psi.ArgumentList.Add("-File");
-                    psi.ArgumentList.Add(cliBin);
-                }
+                foreach (var prefijo in lanzamiento.Prefijo)
+                    psi.ArgumentList.Add(prefijo);
 
                 if (cliKind == "agy")
                 {
@@ -748,18 +746,22 @@ WHERE s.name = @S AND p.name = @P;";
                 }
                 else
                 {
-                    var ctxRecortado = contexto.Length > 30000 ? contexto[..30000] : contexto;
-                    var cabeceraCursor = refinamiento == null
-                        ? $"Eres Arquitecto Principal Engrama + agente-estratega-ia diseñando el Plan Maestro `v1` del folio `{folio}` ({proyecto}: \"{titulo}\", modalidad `{modalidad}`). "
-                        : $"Eres Arquitecto Principal Engrama + agente-estratega-ia generando la **Versión `v{refinamiento.VersionDestino}`** del Plan Maestro `{folio}` ({proyecto}: \"{titulo}\") evolucionando `v{refinamiento.VersionBase}` con los cambios obligatorios de la `Sección A`. " +
-                          $"Inicia con `# PLAN MAESTRO — {titulo} (v{refinamiento.VersionDestino})` y `## 0. Resumen de Cambios en Versión v{refinamiento.VersionDestino} (Respecto a v{refinamiento.VersionBase})`, entregando el Plan Maestro 100% completo y autocontenido (no omitas secciones válidas de `v{refinamiento.VersionBase}`). ";
+                    var nombreCtx = "ofia-plan-contexto.md";
+                    if (!string.Equals(Path.GetFullPath(workDir), Path.GetFullPath(temp), StringComparison.OrdinalIgnoreCase))
+                    {
+                        contextoEnRepo = Path.Combine(workDir, nombreCtx);
+                        await File.WriteAllTextAsync(contextoEnRepo, contexto, Encoding.UTF8, ct);
+                    }
+                    else
+                    {
+                        nombreCtx = "contexto-investigacion.md";
+                    }
 
-                    var promptCursor =
-                        cabeceraCursor +
-                        "Analiza en SOLO LECTURA los archivos reales de este workspace junto con el contexto y auditoría de base de datos listados abajo. " +
-                        "PROHIBIDO editar archivos o ejecutar escrituras SQL. " +
-                        "Responde ÚNICAMENTE con el documento Markdown completo (diagnóstico real, arquitectura objetivo, diseño exacto de BD con bloque ```sql ... ``` idempotente si aplica, contratos .Share, capas .API, pantallas .PWA, casos E2E y checklist por fases).\n\n" +
-                        ctxRecortado;
+                    var tituloPlano = Regex.Replace(titulo ?? "", @"[\r\n""#]+", " ").Trim();
+                    if (tituloPlano.Length > 80) tituloPlano = tituloPlano[..80];
+                    var promptCursor = refinamiento == null
+                        ? $"Disena el Plan Maestro v1 completo del folio {folio} ({proyecto}: {tituloPlano}). El requerimiento del patron y la auditoria SQL estan en el archivo {nombreCtx} de la raiz de este workspace. Responde unicamente con el Markdown, empezando por # PLAN MAESTRO y con secciones ## de diagnostico, arquitectura, base de datos, contratos, API, pantallas, pruebas y checklist. No edites ningun archivo."
+                        : $"Entrega el Plan Maestro v{numVer} completo y autocontenido del folio {folio} ({proyecto}: {tituloPlano}). La orden de cambio y el plan base estan en el archivo {nombreCtx} de la raiz. Responde unicamente con el Markdown, empezando por # PLAN MAESTRO y con ## 0. Resumen de Cambios. No edites ningun archivo.";
 
                     psi.ArgumentList.Add("-p");
                     psi.ArgumentList.Add("--mode");
@@ -772,6 +774,7 @@ WHERE s.name = @S AND p.name = @P;";
                     psi.ArgumentList.Add(promptCursor);
                 }
 
+                var inicioCli = DateTime.UtcNow.AddSeconds(-2);
                 using var proc = Process.Start(psi);
                 if (proc == null)
                 {
@@ -794,11 +797,19 @@ WHERE s.name = @S AND p.name = @P;";
 
                 var stdErr = (await error) ?? "";
                 var texto = Limpiar(await lectura);
+                if (cliKind != "agy" && (texto.Length < 700 || !texto.Contains("##", StringComparison.Ordinal)))
+                {
+                    var rescatado = RescatarPlanEscrito(workDir, inicioCli) ?? RescatarPlanDelChat(inicioCli);
+                    if (!string.IsNullOrWhiteSpace(rescatado))
+                        texto = Limpiar(rescatado);
+                }
                 if (texto.Length < 700 || !texto.Contains("##", StringComparison.Ordinal))
                 {
                     var errCorto = Regex.Replace(stdErr, @"\s+", " ").Trim();
                     if (errCorto.Length > 220) errCorto = errCorto[..220] + "...";
-                    logDiagnostico?.Invoke($"{motor} devolvió salida insuficiente en {folio} v{numVer} (exit={proc.ExitCode}, chars={texto.Length}, stderr='{errCorto}').");
+                    var muestra = Regex.Replace(texto, @"\s+", " ").Trim();
+                    if (muestra.Length > 40) muestra = muestra[..40];
+                    logDiagnostico?.Invoke($"{motor} devolvió salida insuficiente en {folio} v{numVer} (exit={proc.ExitCode}, chars={texto.Length}, muestra='{muestra}', stderr='{errCorto}').");
                     return (null, $"{motor} (respuesta incompleta, exit {proc.ExitCode})");
                 }
 
@@ -811,8 +822,99 @@ WHERE s.name = @S AND p.name = @P;";
             }
             finally
             {
+                if (!string.IsNullOrWhiteSpace(contextoEnRepo))
+                {
+                    try { File.Delete(contextoEnRepo); } catch { }
+                }
                 try { Directory.Delete(temp, true); } catch { }
             }
+        }
+
+        private static string? RescatarPlanEscrito(string workDir, DateTime desdeUtc)
+        {
+            var dirs = new List<string>();
+            if (!string.IsNullOrWhiteSpace(workDir))
+                dirs.Add(Path.Combine(workDir, ".cursor", "plans"));
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!string.IsNullOrWhiteSpace(home))
+                dirs.Add(Path.Combine(home, ".cursor", "plans"));
+
+            string? mejor = null;
+            var mejorT = DateTime.MinValue;
+            foreach (var dir in dirs.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (!Directory.Exists(dir)) continue;
+                IEnumerable<string> files;
+                try { files = Directory.EnumerateFiles(dir, "*.md", SearchOption.TopDirectoryOnly); }
+                catch { continue; }
+
+                foreach (var file in files)
+                {
+                    if (file.EndsWith("ofia-plan-contexto.md", StringComparison.OrdinalIgnoreCase)) continue;
+                    DateTime escrito;
+                    try { escrito = File.GetLastWriteTimeUtc(file); }
+                    catch { continue; }
+                    if (escrito < desdeUtc || escrito <= mejorT) continue;
+                    string cuerpo;
+                    try { cuerpo = File.ReadAllText(file); }
+                    catch { continue; }
+                    if (cuerpo.Length < 700 || !cuerpo.Contains("##", StringComparison.Ordinal)) continue;
+                    mejor = cuerpo;
+                    mejorT = escrito;
+                }
+            }
+            return mejor;
+        }
+
+        /// <summary>
+        /// En modo plan el CLI imprime un enlace corto y deja el documento en el chat.
+        /// </summary>
+        private static string? RescatarPlanDelChat(DateTime desdeUtc)
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var chats = Path.Combine(home, ".cursor", "chats");
+            if (!Directory.Exists(chats)) return null;
+
+            string? mejor = null;
+            var rx = new Regex("\"type\"\\s*:\\s*\"text\"\\s*,\\s*\"text\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"", RegexOptions.Compiled);
+            foreach (var db in Directory.EnumerateFiles(chats, "store.db", SearchOption.AllDirectories))
+            {
+                DateTime escrito;
+                try { escrito = File.GetLastWriteTimeUtc(db); }
+                catch { continue; }
+                if (escrito < desdeUtc) continue;
+
+                string crudo;
+                try { crudo = Encoding.UTF8.GetString(File.ReadAllBytes(db)); }
+                catch { continue; }
+
+                foreach (Match m in rx.Matches(crudo))
+                {
+                    string plano;
+                    try { plano = Regex.Unescape(m.Groups[1].Value); }
+                    catch { continue; }
+                    if (plano.IndexOf('\0') >= 0)
+                        plano = plano.Replace("\0", "");
+                    if (!EsDocumentoDePlan(plano)) continue;
+                    if (mejor == null || plano.Length > mejor.Length)
+                        mejor = plano;
+                }
+            }
+            return mejor;
+        }
+
+        private static bool EsDocumentoDePlan(string plano)
+        {
+            if (string.IsNullOrWhiteSpace(plano)) return false;
+            if (plano.Length < 700 || plano.Length > 80000) return false;
+            if (plano.Any(ch => ch < 32 && ch != '\n' && ch != '\r' && ch != '\t')) return false;
+            if (plano.Contains("Todas las Tablas y Columnas Reales", StringComparison.Ordinal)) return false;
+            if (plano.Contains("Mapa Oficial de Proyectos", StringComparison.Ordinal)) return false;
+            if (plano.IndexOf("Síntesis Ejecutiva", StringComparison.OrdinalIgnoreCase) < 0
+                && plano.IndexOf("Sintesis Ejecutiva", StringComparison.OrdinalIgnoreCase) < 0)
+                return false;
+            if (plano.IndexOf("publicaci", StringComparison.OrdinalIgnoreCase) < 0) return false;
+            return Regex.Matches(plano, @"(?m)^##\s+\S").Count >= 2;
         }
 
         private static (string Kind, string? Bin) ResolverCliParaOficina(int oficina)

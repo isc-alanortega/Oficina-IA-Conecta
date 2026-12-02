@@ -27,6 +27,7 @@
 		<Compile Include="..\..\cursor\api\OfiaConsultaAgenteService.cs" Link="Cursor\OfiaConsultaAgenteService.cs" />
 		<Compile Include="..\..\cursor\api\OfiaOrdenPlanHostedService.cs" Link="Cursor\OfiaOrdenPlanHostedService.cs" />
 		<Compile Include="..\..\cursor\api\OfiaEjecucionQaHostedService.cs" Link="Cursor\OfiaEjecucionQaHostedService.cs" />
+		<Compile Include="..\..\cursor\api\OfiaEntregaRepo.cs" Link="Cursor\OfiaEntregaRepo.cs" />
 	</ItemGroup>
 
 	<ItemGroup>

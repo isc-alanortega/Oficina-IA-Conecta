@@ -155,16 +155,19 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
             var titulo = string.IsNullOrWhiteSpace(dto.nvchTituloCorto) ? instruccionTexto : dto.nvchTituloCorto.Trim();
             if (titulo.Length > 72) titulo = titulo[..72];
             var destino = dto.iIdOficinaDestino > 0 ? dto.iIdOficinaDestino : oficina;
-            var prop = _campus.CrearOrdenEnSala(oficina, codigo, titulo, instruccionTexto, dto.vchModalidad ?? "PLAN_MAESTRO", destino);
-            try
+            var (prop, esNueva) = _campus.CrearOrdenEnSala(oficina, codigo, titulo, instruccionTexto, dto.vchModalidad ?? "PLAN_MAESTRO", destino);
+            if (esNueva)
             {
-                await _campus.PersistirPropuestaNuevaAsync(prop);
-                await _campus.GuardarAdjuntosOrdenNuevaAsync(prop, dto.Adjuntos);
-                await _campus.MoverAgenteAsync(oficina, prop.vchCodigoAgente, "SALA_JUNTAS", "MEETING", "En la sala de juntas, armando el plan maestro con el estratega.");
-                await _campus.MoverAgenteAsync(oficina, "agente-estratega-ia", "SALA_JUNTAS", "MEETING", "Mejorando la idea del patrón antes de llevarla a su oficina.");
-            }
-            catch
-            {
+                try
+                {
+                    await _campus.PersistirPropuestaNuevaAsync(prop);
+                    await _campus.GuardarAdjuntosOrdenNuevaAsync(prop, dto.Adjuntos);
+                    await _campus.MoverAgenteAsync(oficina, prop.vchCodigoAgente, "SALA_JUNTAS", "MEETING", "En la sala de juntas, armando el plan maestro con el estratega.");
+                    await _campus.MoverAgenteAsync(oficina, "agente-estratega-ia", "SALA_JUNTAS", "MEETING", "Mejorando la idea del patrón antes de llevarla a su oficina.");
+                }
+                catch
+                {
+                }
             }
             await EmitirSnapshotTiempoRealAsync();
 

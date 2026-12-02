@@ -192,6 +192,7 @@ namespace OficinaIA.API.Services
                 string ultimoFalloQa = "";
                 string resumenDesarrollo = "";
                 string resumenQa = "";
+                string? cierreInfra = null;
                 bool pasoEnVerde = false;
 
                 for (int ronda = 1; ronda <= MaxRondasQa; ronda++)
@@ -216,6 +217,16 @@ namespace OficinaIA.API.Services
 
                     if (!ejec.EjecucionValida)
                     {
+                        if (EsFalloInfraCli(ejec.Resumen))
+                        {
+                            cierreInfra =
+                                $"El CLI de Cursor perdió la conexión con agentn.global.api5.cursor.sh y respondió resource_exhausted (ronda {ronda}). " +
+                                "El propio CLI ya reintentó 3 veces y no editó archivos. No es un fallo del código ni de QA. " +
+                                "Vuelve a ejecutar la solicitud cuando el CLI responda; la oficina no lanza más rondas seguidas para no agravar el cupo.";
+                            _log.LogWarning("{Folio} detenido por cupo o conexión del CLI en ronda {Ronda}: {Detalle}", trabajo.vchFolio, ronda, ejec.Resumen);
+                            break;
+                        }
+
                         ultimoFalloQa = $"Fallo en ejecución del agente (ronda {ronda}): {ejec.Resumen}";
                         _log.LogWarning("{Folio} no completó ejecución del CLI en ronda {Ronda}: {Detalle}", trabajo.vchFolio, ronda, ejec.Resumen);
                         continue;
@@ -263,7 +274,7 @@ namespace OficinaIA.API.Services
 
                 if (!pasoEnVerde)
                 {
-                    var diag = $"Tras {MaxRondasQa} rondas de QA persiste fallo: {ultimoFalloQa}";
+                    var diag = cierreInfra ?? $"Tras {MaxRondasQa} rondas de QA persiste fallo: {ultimoFalloQa}";
                     await FinalizarConErrorAsync(oficina, trabajo, rama, worktree, sqlPendiente, diag);
                     await EnviarCorreoResultadoAsync(oficina, trabajo, rama, worktree, sqlPendiente, false, diag);
                     return;
@@ -407,9 +418,12 @@ namespace OficinaIA.API.Services
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(worktree)!);
-            if (Directory.Exists(worktree) && (Directory.Exists(Path.Combine(worktree, ".git")) || File.Exists(Path.Combine(worktree, ".git"))))
+            if (DirectorioEsWorktree(worktree))
             {
-                return (true, $"Worktree permanente reutilizado: {worktree} ({rama}).");
+                if (await WorktreePerteneceAlRepoAsync(repo, worktree, ct))
+                    return (true, $"Worktree permanente reutilizado: {worktree} ({rama}).");
+
+                await SoltarWorktreeAjenoAsync(worktree, ct);
             }
 
             await CorrerProcesoAsync("git", new[] { "-C", repo, "worktree", "prune" }, repo, 20, ct);
@@ -422,6 +436,48 @@ namespace OficinaIA.API.Services
             return add.ExitCode == 0
                 ? (true, $"Worktree permanente creado en {worktree} ({rama}).")
                 : (false, Recortar(add.Stderr + " " + add.Stdout, 400));
+        }
+
+        private static bool DirectorioEsWorktree(string worktree) =>
+            Directory.Exists(worktree)
+            && (Directory.Exists(Path.Combine(worktree, ".git")) || File.Exists(Path.Combine(worktree, ".git")));
+
+        private static async Task<bool> WorktreePerteneceAlRepoAsync(string repo, string worktree, CancellationToken ct)
+        {
+            var delRepo = await GitCommonDirAbsolutoAsync(repo, ct);
+            var delWorktree = await GitCommonDirAbsolutoAsync(worktree, ct);
+            return !string.IsNullOrWhiteSpace(delRepo)
+                && string.Equals(delRepo, delWorktree, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static async Task<string> GitCommonDirAbsolutoAsync(string dir, CancellationToken ct)
+        {
+            var res = await CorrerProcesoAsync("git", new[] { "-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir" }, dir, 15, ct);
+            if (res.ExitCode != 0) return "";
+            var texto = (res.Stdout ?? "").Trim();
+            return string.IsNullOrWhiteSpace(texto) ? "" : Path.GetFullPath(texto);
+        }
+
+        /// <summary>
+        /// Quita un worktree cuyo gitdir apunta a otro clon (por ejemplo C:\ReposGithub)
+        /// antes de crearlo de nuevo sobre el repo resuelto.
+        /// </summary>
+        private static async Task SoltarWorktreeAjenoAsync(string worktree, CancellationToken ct)
+        {
+            var common = await GitCommonDirAbsolutoAsync(worktree, ct);
+            var raizAjena = string.IsNullOrWhiteSpace(common) ? "" : Directory.GetParent(common)?.FullName ?? "";
+            if (!string.IsNullOrWhiteSpace(raizAjena) && Directory.Exists(raizAjena))
+                await CorrerProcesoAsync("git", new[] { "-C", raizAjena, "worktree", "remove", "--force", worktree }, raizAjena, 30, ct);
+
+            if (!Directory.Exists(worktree)) return;
+
+            var git = Path.Combine(worktree, ".git");
+            var esEnlace = File.Exists(git);
+            var bajoWorktrees = worktree.IndexOf($"{Path.DirectorySeparatorChar}.worktrees{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (esEnlace && bajoWorktrees)
+            {
+                try { Directory.Delete(worktree, true); } catch { }
+            }
         }
 
         private async Task<(string Resumen, bool YaCompiladoEnVerde, string SqlGenerado, bool EjecucionValida)> EjecutarDesarrolloEnWorktreeAsync(
@@ -469,7 +525,7 @@ namespace OficinaIA.API.Services
                     {
                         var nota = string.IsNullOrWhiteSpace(falloQaPrevio)
                             ? (t.nvchNotaPatron ?? "")
-                            : $"Corrige este hallazgo de QA: {Recortar(falloQaPrevio, 240)}";
+                            : $"Corrige el hallazgo de QA del plan, solo en los archivos de la tarea. No cambies TargetFramework ni paquetes de proyectos que el plan no pide. Un warning NU no es un error. {Recortar(falloQaPrevio, 800)}";
                         var argsAgy = new List<string>
                         {
                             runnerAlan,
@@ -541,25 +597,33 @@ namespace OficinaIA.API.Services
             var cli = ResolverCursorCli() ?? OfiaPcLocal.BuscarCursorCli();
             if (cli != null)
             {
-                var prompt = new StringBuilder();
-                prompt.AppendLine($"MODO AHORRO DE TOKENS — Trabaja SOLO dentro de tu worktree fijo ({worktree}). NO leas manuales externos ni abras otros repos.");
-                prompt.AppendLine($"Folio: {t.vchFolio} | Proyecto: {t.nvchProyecto} | Título: {t.nvchTitulo}");
+                var orden = new StringBuilder();
+                orden.AppendLine($"Trabaja SOLO dentro de este workspace ({worktree}). No abras otros repos.");
+                orden.AppendLine($"Folio: {t.vchFolio} | Proyecto: {t.nvchProyecto} | Título: {t.nvchTitulo}");
+                orden.AppendLine("Esta es la tarea. Impleméntala ahora editando archivos. No respondas solo con un acuse.");
+                orden.AppendLine("No dejes este archivo .ofia-orden.md en el repositorio.");
                 if (!string.IsNullOrWhiteSpace(bloqueIncidenciaPatron))
-                    prompt.AppendLine(bloqueIncidenciaPatron);
+                    orden.AppendLine(bloqueIncidenciaPatron);
                 if (!string.IsNullOrWhiteSpace(falloQaPrevio))
-                    prompt.AppendLine($"CORRIGE ESTE FALLO REPORTADO POR QA:\n{falloQaPrevio}\n");
-                prompt.AppendLine("Plan a implementar:");
-                prompt.AppendLine(Recortar(t.nvchPlanMaestroMarkdown, 18000));
-
-                var args = new List<string>();
-                string exe = cli;
-                if (cli.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
                 {
-                    exe = "powershell.exe";
-                    args.AddRange(new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", cli });
+                    orden.AppendLine("CORRIGE ESTE FALLO REPORTADO POR QA:");
+                    orden.AppendLine(falloQaPrevio);
+                    orden.AppendLine("Corrige solo esos errores, en los archivos de esta tarea. No cambies TargetFramework, Sdk ni paquetes de proyectos que el plan no pide. Un warning NU (vulnerabilidad de paquete) no es un error de compilación: no lo corrijas.");
                 }
-                args.AddRange(new[] { "-p", "--force", "--trust", "--workspace", worktree, prompt.ToString() });
+                orden.AppendLine("Plan a implementar:");
+                orden.AppendLine(AcotarPlanParaEjecucion(t.nvchPlanMaestroMarkdown));
+
+                var rutaOrden = Path.Combine(worktree, ".ofia-orden.md");
+                await File.WriteAllTextAsync(rutaOrden, orden.ToString(), Encoding.UTF8, ct);
+                var promptUnaLinea =
+                    "Implementa ahora el archivo .ofia-orden.md de la raíz de este workspace. Ese archivo es la tarea completa. Edita los archivos del repositorio hasta cumplirla. No respondas solo con un acuse.";
+
+                var (exe, prefijo) = OfiaPcLocal.LanzamientoCursor(cli);
+                var args = new List<string>();
+                args.AddRange(prefijo);
+                args.AddRange(new[] { "-p", "--force", "--trust", "--workspace", worktree, promptUnaLinea });
                 var resCli = await CorrerProcesoAsync(exe, args, worktree, timeoutEjecSeg, ct);
+                try { if (File.Exists(rutaOrden)) File.Delete(rutaOrden); } catch { }
 
                 var st = await CorrerProcesoAsync("git", new[] { "-C", worktree, "status", "--porcelain" }, worktree, 15, ct);
                 if (st.ExitCode == 0 && !string.IsNullOrWhiteSpace(st.Stdout))
@@ -572,7 +636,11 @@ namespace OficinaIA.API.Services
                 if (resCli.ExitCode == 0 && await HayEntregaDeFolioAsync(worktree, t.vchFolio, "", ct))
                     return ($"Implementado por {t.vchCodigoAgente} con cursor-agent en {worktree} (ronda {ronda}).", false, sqlPendienteActual, true);
 
-                return ($"Cursor CLI no completó cambios verificables (exit {resCli.ExitCode}): {Recortar(resCli.Stderr + " " + resCli.Stdout, 450)}", false, sqlPendienteActual, false);
+                var salidaCli = Recortar((resCli.Stderr + " " + resCli.Stdout).Trim(), 450);
+                if (EsFalloInfraCli(salidaCli))
+                    return ($"CLI de Cursor sin cupo o sin conexión (exit {resCli.ExitCode}): {salidaCli}", false, sqlPendienteActual, false);
+
+                return ($"Cursor CLI no completó cambios verificables (exit {resCli.ExitCode}): {salidaCli}", false, sqlPendienteActual, false);
             }
 
             if (EsTareaDocumentarReadme(t))
@@ -642,34 +710,173 @@ Este repositorio no almacena cadenas de conexión, llaves de API ni credenciales
             var diffHead = await CorrerProcesoAsync("git", new[] { "-C", worktree, "diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD" }, worktree, 15, ct);
             var st = await CorrerProcesoAsync("git", new[] { "-C", worktree, "status", "--porcelain" }, worktree, 15, ct);
             var archivosTocados = (diffHead.Stdout + "\n" + st.Stdout)
-                .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(RutaDesdeLineaGit)
+                .Where(f => f.Length > 0)
+                .ToList();
 
-            bool tocoDotnet = archivosTocados.Any(f =>
-                f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
-                || f.EndsWith(".razor", StringComparison.OrdinalIgnoreCase)
-                || f.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase));
-
-            if (!tocoDotnet)
+            if (!archivosTocados.Any(EsArchivoDotnet))
                 return (true, "Entrega sin cambios .NET (compilación omitida para ahorrar recursos).");
 
-            var proyectos = Directory.EnumerateFiles(worktree, "*.csproj", SearchOption.AllDirectories)
-                .Where(p => !p.Contains(@"\bin\", StringComparison.OrdinalIgnoreCase) && !p.Contains(@"\obj\", StringComparison.OrdinalIgnoreCase))
-                .Take(3)
-                .ToList();
+            // Solo los proyectos dueños de lo que cambió el folio. La solución arrastra
+            // móviles y MAUI ajenos, y sus warnings (NU1903) tapaban el error real.
+            var proyectos = ResolverProyectosTocados(worktree, archivosTocados);
             if (proyectos.Count == 0)
                 return (true, "Proyecto web estático (sin .csproj que compilar).");
 
-            var sln = Directory.EnumerateFiles(worktree, "*.sln*", SearchOption.AllDirectories)
-                .FirstOrDefault(p => !p.Contains(@"\bin\", StringComparison.OrdinalIgnoreCase)) ?? proyectos[0];
+            var fallos = new List<string>();
+            foreach (var csproj in proyectos)
+            {
+                var res = await CorrerProcesoAsync("dotnet", new[] { "build", csproj, "--no-restore", "--nologo", "-v", "q", "-m:2", "/nr:false", "/clp:ErrorsOnly" }, worktree, 180, ct);
+                if (res.ExitCode != 0)
+                    res = await CorrerProcesoAsync("dotnet", new[] { "build", csproj, "--nologo", "-v", "q", "-m:2", "/nr:false", "/clp:ErrorsOnly" }, worktree, 240, ct);
+                if (res.ExitCode != 0)
+                    fallos.Add(FormatearFalloBuild(Path.GetFileName(csproj), res.ExitCode, res.Stdout, res.Stderr));
+            }
 
-            // Compilación incremental rápida sobre bin/obj caliente del worktree fijo
-            var res = await CorrerProcesoAsync("dotnet", new[] { "build", sln, "--no-restore", "--nologo", "-v", "q", "-m:2", "/nr:false" }, worktree, 180, ct);
-            if (res.ExitCode != 0)
-                res = await CorrerProcesoAsync("dotnet", new[] { "build", sln, "--nologo", "-v", "q", "-m:2", "/nr:false" }, worktree, 240, ct);
+            return fallos.Count == 0
+                ? (true, $"dotnet build incremental 0 errores ({string.Join(", ", proyectos.Select(Path.GetFileName))}).")
+                : (false, Recortar(string.Join("\n", fallos), 1500));
+        }
 
-            return res.ExitCode == 0
-                ? (true, $"dotnet build incremental 0 errores ({Path.GetFileName(sln)}).")
-                : (false, Recortar(res.Stdout + "\n" + res.Stderr, 500));
+        private static bool EsFalloInfraCli(string? texto)
+        {
+            if (string.IsNullOrWhiteSpace(texto)) return false;
+            return texto.Contains("resource_exhausted", StringComparison.OrdinalIgnoreCase)
+                || texto.Contains("Connection lost", StringComparison.OrdinalIgnoreCase)
+                || texto.Contains("RetriableError", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string AcotarPlanParaEjecucion(string? plan)
+        {
+            if (string.IsNullOrWhiteSpace(plan)) return "";
+            var texto = plan.Replace("\0", "");
+            var sintesis = texto.IndexOf("Síntesis Ejecutiva", StringComparison.OrdinalIgnoreCase);
+            if (sintesis < 0)
+                sintesis = texto.IndexOf("Sintesis Ejecutiva", StringComparison.OrdinalIgnoreCase);
+            if (sintesis > 0)
+            {
+                var inicio = texto.LastIndexOf('\n', sintesis);
+                texto = texto[(inicio < 0 ? sintesis : inicio + 1)..];
+            }
+
+            var corte = texto.IndexOf("Todas las Tablas y Columnas Reales", StringComparison.Ordinal);
+            if (corte < 0)
+                corte = texto.IndexOf("## 3. Reglas y Estructura Real", StringComparison.Ordinal);
+            if (corte > 400)
+                texto = texto[..corte].TrimEnd();
+
+            return Recortar(texto.Trim(), 8000);
+        }
+
+        private static bool EsArchivoDotnet(string ruta) =>
+            ruta.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+            || ruta.EndsWith(".razor", StringComparison.OrdinalIgnoreCase)
+            || ruta.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase);
+
+        private static string RutaDesdeLineaGit(string linea)
+        {
+            var s = linea.Trim().Trim('"');
+            var flecha = s.LastIndexOf(" -> ", StringComparison.Ordinal);
+            if (flecha >= 0)
+                s = s[(flecha + 4)..].Trim().Trim('"');
+            if (s.StartsWith("?? ", StringComparison.Ordinal) || s.StartsWith("!! ", StringComparison.Ordinal))
+                return s[3..].Trim().Trim('"');
+            var corte = s.IndexOf(' ');
+            if (corte is > 0 and <= 2)
+                return s[(corte + 1)..].Trim().Trim('"');
+            return s;
+        }
+
+        private static List<string> ResolverProyectosTocados(string worktree, IEnumerable<string> rutas)
+        {
+            var raiz = Path.GetFullPath(worktree);
+            var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var lista = new List<string>();
+            foreach (var rel in rutas)
+            {
+                if (!EsArchivoDotnet(rel)) continue;
+                var normal = rel.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+                var abs = Path.GetFullPath(Path.Combine(raiz, normal));
+                if (!abs.StartsWith(raiz + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(abs, raiz, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (EstaEnBinUObj(abs)) continue;
+                var csproj = BuscarCsproj(raiz, abs);
+                if (csproj == null || !vistos.Add(csproj)) continue;
+                lista.Add(csproj);
+                if (lista.Count == 3) break;
+            }
+            return lista;
+        }
+
+        private static string? BuscarCsproj(string raiz, string archivo)
+        {
+            if (archivo.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) && File.Exists(archivo))
+                return archivo;
+
+            var dir = Path.GetDirectoryName(archivo);
+            while (!string.IsNullOrEmpty(dir))
+            {
+                if (!EstaEnBinUObj(dir) && Directory.Exists(dir))
+                {
+                    var encontrados = Directory.GetFiles(dir, "*.csproj");
+                    if (encontrados.Length > 0)
+                    {
+                        var carpeta = Path.GetFileName(dir);
+                        return encontrados.FirstOrDefault(p =>
+                                   Path.GetFileNameWithoutExtension(p).Equals(carpeta, StringComparison.OrdinalIgnoreCase))
+                               ?? encontrados[0];
+                    }
+                }
+                if (string.Equals(Path.GetFullPath(dir), raiz, StringComparison.OrdinalIgnoreCase))
+                    break;
+                var padre = Path.GetDirectoryName(dir);
+                if (string.IsNullOrEmpty(padre) || string.Equals(padre, dir, StringComparison.OrdinalIgnoreCase))
+                    break;
+                dir = padre;
+            }
+            return null;
+        }
+
+        private static bool EstaEnBinUObj(string ruta)
+        {
+            var sep = Path.DirectorySeparatorChar;
+            return ruta.Contains($"{sep}bin{sep}", StringComparison.OrdinalIgnoreCase)
+                || ruta.Contains($"{sep}obj{sep}", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string FormatearFalloBuild(string proyecto, int exit, string stdout, string stderr)
+        {
+            var lineas = (stdout + "\n" + stderr)
+                .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(l => l.Trim())
+                .Where(l => l.Length > 0)
+                .ToList();
+            var errores = lineas
+                .Where(EsLineaErrorCompilacion)
+                .Distinct(StringComparer.Ordinal)
+                .Take(8)
+                .ToList();
+            if (errores.Count > 0)
+                return proyecto + ":\n" + string.Join("\n", errores);
+
+            var resto = lineas
+                .Where(l => l.IndexOf(": warning", StringComparison.OrdinalIgnoreCase) < 0
+                            && l.IndexOf(" warning NU", StringComparison.OrdinalIgnoreCase) < 0)
+                .TakeLast(6)
+                .ToList();
+            var cuerpo = resto.Count > 0
+                ? string.Join("\n", resto)
+                : $"dotnet terminó con código {exit} y solo avisos. Un warning NU no es un error de compilación.";
+            return proyecto + ":\n" + cuerpo;
+        }
+
+        private static bool EsLineaErrorCompilacion(string linea)
+        {
+            if (linea.Contains(": warning", StringComparison.OrdinalIgnoreCase)) return false;
+            return linea.Contains(": error ", StringComparison.OrdinalIgnoreCase)
+                || linea.StartsWith("error ", StringComparison.OrdinalIgnoreCase);
         }
 
         private async Task<(bool Ok, string Detalle)> EjecutarValidacionQaRealAsync(
@@ -775,10 +982,21 @@ Este repositorio no almacena cadenas de conexión, llaves de API ni credenciales
 
         private static string? ResolverCursorCli()
         {
+            var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            foreach (var cand in new[]
+            {
+                Path.Combine(localApp, "cursor-agent", "cursor-agent.cmd"),
+                Path.Combine(localApp, "cursor-agent", "agent.cmd"),
+                Path.Combine(localApp, "cursor-agent", "cursor-agent.ps1")
+            })
+            {
+                if (File.Exists(cand)) return cand;
+            }
+
             var path = Environment.GetEnvironmentVariable("PATH") ?? "";
             foreach (var dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
             {
-                foreach (var n in new[] { "cursor-agent.cmd", "cursor-agent.exe", "cursor-agent.ps1" })
+                foreach (var n in new[] { "cursor-agent.cmd", "cursor-agent.exe", "cursor-agent.ps1", "agent.cmd", "agent.exe" })
                 {
                     var cand = Path.Combine(dir.Trim(), n);
                     if (File.Exists(cand)) return cand;

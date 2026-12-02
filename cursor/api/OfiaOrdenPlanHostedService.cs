@@ -135,29 +135,37 @@ namespace OficinaIA.API.Services
                     diag => _log.LogWarning("[PlanMaestro] {Diag}", diag),
                     refInfo);
 
-                if (refInfo != null && !plan.UsoIa)
+                if (!plan.UsoIa)
                 {
                     if (intento < MaxIntentosPlan)
                     {
-                        _log.LogWarning("Iteración v{Ver} de {Folio} sin respuesta válida del CLI ({Motor}); se reintentará en el siguiente ciclo.",
-                            refInfo.VersionDestino, orden.vchFolio, plan.Motor);
+                        _log.LogWarning("Plan de {Folio} v{Ver} sin respuesta válida del CLI ({Motor}); se reintentará ({Intento}/{Max}).",
+                            orden.vchFolio, refInfo?.VersionDestino ?? 1, plan.Motor, intento, MaxIntentosPlan);
                         return;
                     }
 
-                    await OfiaPlanVersionStore.CancelarIteracionFallidaConservandoActivaAsync(
-                        _config,
-                        orden,
-                        oficina,
-                        refInfo.VersionDestino,
-                        $"No se pudo generar v{refInfo.VersionDestino} ({plan.Motor}). Se mantuvo activa la versión v{refInfo.VersionBase}.");
+                    if (refInfo == null)
+                    {
+                        _log.LogWarning("Plan v1 de {Folio} agotó {Max} intentos sin CLI ({Motor}). Se entrega el diagnóstico local.",
+                            orden.vchFolio, MaxIntentosPlan, plan.Motor);
+                    }
+                    else
+                    {
+                        await OfiaPlanVersionStore.CancelarIteracionFallidaConservandoActivaAsync(
+                            _config,
+                            orden,
+                            oficina,
+                            refInfo.VersionDestino,
+                            $"No se pudo generar v{refInfo.VersionDestino} ({plan.Motor}). Se mantuvo activa la versión v{refInfo.VersionBase}.");
 
-                    _intentos.TryRemove(orden.iIdPropuesta, out _);
-                    _store.InvalidarHuellaSql();
-                    await _store.RefrescarSiCambioAsync();
-                    await _store.MoverAgenteAsync(oficina, orden.vchCodigoAgente, "OFICINA_PATRON", "WAITING_APPROVAL",
-                        $"Se conservó activa la versión v{refInfo.VersionBase} en dirección.");
-                    await _hub.Clients.All.SendAsync("SnapshotOficina", _store.Build(0, true, 40), ct);
-                    return;
+                        _intentos.TryRemove(orden.iIdPropuesta, out _);
+                        _store.InvalidarHuellaSql();
+                        await _store.RefrescarSiCambioAsync();
+                        await _store.MoverAgenteAsync(oficina, orden.vchCodigoAgente, "OFICINA_PATRON", "WAITING_APPROVAL",
+                            $"Se conservó activa la versión v{refInfo.VersionBase} en dirección.");
+                        await _hub.Clients.All.SendAsync("SnapshotOficina", _store.Build(0, true, 40), ct);
+                        return;
+                    }
                 }
 
                 var (mdParaPropuesta, versionCreada) = await OfiaPlanVersionStore.RegistrarNuevaVersionListaAsync(

@@ -384,9 +384,10 @@ namespace OficinaIA.API.Services
 
             try
             {
+                var lanzamiento = kind == "cursor" ? OfiaPcLocal.LanzamientoCursor(bin) : (bin, Array.Empty<string>());
                 var psi = new ProcessStartInfo
                 {
-                    FileName = bin,
+                    FileName = lanzamiento.Item1,
                     WorkingDirectory = Directory.Exists(worktree) ? worktree : tempDir,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
@@ -396,6 +397,9 @@ namespace OficinaIA.API.Services
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
+
+                foreach (var prefijo in lanzamiento.Item2)
+                    psi.ArgumentList.Add(prefijo);
 
                 if (kind == "agy")
                 {
