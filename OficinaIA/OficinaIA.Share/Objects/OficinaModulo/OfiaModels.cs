@@ -243,5 +243,96 @@ namespace OficinaIA.Share.Objects.OficinaModulo
         public int iTrabajosEnEjecucion { get; set; }
         public int iTrabajosCompletados { get; set; }
         public int iAgentesEnVideojuegos { get; set; }
+        public List<OfiaDepartamentoProyecto> Departamentos { get; set; } = new();
+        public List<OfiaSesionIncubacion> SesionesIncubacion { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Departamento y espacio físico (cuarto o suite doble en 3D/2D) creado dinámicamente desde cero por la Incubadora.
+    /// </summary>
+    public class OfiaDepartamentoProyecto
+    {
+        public int iIdDepartamento { get; set; }
+        public string vchCodigoZona { get; set; } = string.Empty;
+        public string vchSlug { get; set; } = string.Empty;
+        public string vchCodigoAgenteBack { get; set; } = string.Empty;
+        public string vchCodigoAgenteFront { get; set; } = string.Empty;
+        public string nvchNombreProyecto { get; set; } = string.Empty;
+        public string nvchNombreDepartamento { get; set; } = string.Empty;
+        public string vchEsquemaSql { get; set; } = string.Empty;
+        public string vchColorHex { get; set; } = "#0EA5E9";
+        public bool bIncluyeFrontendMaui { get; set; } = true;
+        public int iIdOficinaSede { get; set; } = 1;
+        public int iOrdenAla { get; set; }
+        public int iRoomX { get; set; }
+        public int iRoomY { get; set; }
+        public int iRoomW { get; set; } = 196;
+        public int iRoomH { get; set; } = 178;
+        public int iDeskBackX { get; set; }
+        public int iDeskBackY { get; set; }
+        public int iDeskFrontX { get; set; }
+        public int iDeskFrontY { get; set; }
+        public int iPuertoApi { get; set; } = 5310;
+        public int iPuertoPwaAdmin { get; set; } = 5311;
+        public int iPuertoClientWeb { get; set; } = 5312;
+        public string nvchRutaRepoAlan { get; set; } = string.Empty;
+        public string nvchRutaRepoMagdaleno { get; set; } = string.Empty;
+        public string nvchRutaScriptSqlFundacional { get; set; } = string.Empty;
+        public string nvchRutaPlanInicial { get; set; } = string.Empty;
+        public bool bTieneWorker { get; set; }
+        public bool bActivo { get; set; } = true;
+        public DateTime dtCreacion { get; set; } = DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// Acta Constitutiva estructurada en tiempo real donde se registra cada decisión tomada por Dirección en la entrevista.
+    /// </summary>
+    public class OfiaActaProyecto
+    {
+        public string nvchNombreProyecto { get; set; } = string.Empty;
+        public string vchSlug { get; set; } = string.Empty;
+        public string nvchPropositoNegocio { get; set; } = string.Empty;
+        public string vchTipoTenancy { get; set; } = "MultiCliente SaaS (iIdCliente aislado)";
+        public string nvchRolesAcceso { get; set; } = "SuperAdmin, AdminCliente, Operativo";
+        public string vchEsquemaSql { get; set; } = string.Empty;
+        public string vchColorHex { get; set; } = "#0EA5E9";
+        public bool bIncluyeFrontendMaui { get; set; } = true;
+        public bool bTieneWorker { get; set; }
+        public int iIdOficinaSede { get; set; } = 1;
+        public List<string> ModulosMvp { get; set; } = new();
+        public List<string> Integraciones { get; set; } = new();
+        public List<string> BitacoraDecisiones { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Mensaje individual dentro de la entrevista interactiva de creación de proyectos.
+    /// </summary>
+    public class OfiaMensajeIncubacion
+    {
+        public string vchEmisor { get; set; } = "AGENTE_BACK"; // PATRON | AGENTE_BACK | AGENTE_FRONT | SISTEMA
+        public string nvchNombreEmisor { get; set; } = "Arq. Incubadora Back";
+        public string nvchTexto { get; set; } = string.Empty;
+        public List<string> OpcionesRapidas { get; set; } = new();
+        public List<string> ArchivosAdjuntos { get; set; } = new();
+        public DateTime dtFecha { get; set; } = DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// Sesión persistente de entrevista e incubación de un nuevo proyecto y departamento desde cero.
+    /// </summary>
+    public class OfiaSesionIncubacion
+    {
+        public int iIdSesion { get; set; }
+        public string vchFolioIncubacion { get; set; } = string.Empty;
+        public int iIdOficinaSolicitante { get; set; } = 1;
+        public string nvchTituloIdea { get; set; } = string.Empty;
+        public string vchEstatus { get; set; } = "ENTREVISTA_ACTIVA"; // ENTREVISTA_ACTIVA | LISTA_PARA_FUNDAR | FUNDADO
+        public int iEtapaActual { get; set; } = 1;
+        public OfiaActaProyecto Acta { get; set; } = new();
+        public List<OfiaMensajeIncubacion> Mensajes { get; set; } = new();
+        public int? iIdDepartamentoCreado { get; set; }
+        public string nvchResumenFundacion { get; set; } = string.Empty;
+        public DateTime dtCreacion { get; set; } = DateTime.UtcNow;
+        public DateTime dtActualizacion { get; set; } = DateTime.UtcNow;
     }
 }

@@ -60,6 +60,15 @@
                         </button>
                     </div>
 
+                    <button type="button" class="ios-btn ios-btn-incubadora"
+                            @onclick="@(() => AbrirEstudioIncubadoraAsync(_filtroOficina is 1 or 2 ? _filtroOficina : OficinaLocalDefault))">
+                        Fundar Proyecto
+                        @if (Main.Snapshot.Departamentos.Count > 0)
+                        {
+                            <span class="ios-count-badge">@Main.Snapshot.Departamentos.Count</span>
+                        }
+                    </button>
+
                     <button type="button" class="ios-btn ios-btn-primary"
                             @onclick="@(() => AbrirModalOrdenPatron("", _filtroOficina is 1 or 2 ? _filtroOficina : OficinaLocalDefault))">
                         Nueva Solicitud
@@ -198,6 +207,9 @@
                             <button type="button" class="ios-btn ios-btn-sm"
                                     @onclick="@(() => EnfocarZona3DAsync("OFICINA_MAG"))">Dirección Magdaleno</button>
                             <button type="button" class="ios-btn ios-btn-sm"
+                                    style="border-color:rgba(56,189,248,0.5); color:#bae6fd;"
+                                    @onclick="@(() => EnfocarZona3DAsync("ZONA_INCUBADORA"))">Incubadora</button>
+                            <button type="button" class="ios-btn ios-btn-sm"
                                     @onclick="@(() => EnfocarZona3DAsync("SALA_JUNTAS"))">Sala Común</button>
                             <button type="button" class="ios-btn ios-btn-sm"
                                     @onclick="@(() => EnfocarZona3DAsync(_filtroOficina == 1 ? "ZONA_QA_ALAN" : "ZONA_QA"))">Estación
@@ -206,6 +218,14 @@
                                         @onclick="@(() => EnfocarZona3DAsync("SALA_VIDEOJUEGOS"))">Sala Recreativa</button>
                                 <button type="button" class="ios-btn ios-btn-sm"
                                         @onclick="@(() => EnfocarZona3DAsync("SERVIDORES_SQL"))">Servidores SQL</button>
+                                @foreach (var depNav in Main.Snapshot.Departamentos.Where(d => _filtroOficina == 0 || d.iIdOficinaSede == _filtroOficina))
+                                {
+                                    <button type="button" class="ios-btn ios-btn-sm"
+                                            style="@($"border-color:{depNav.vchColorHex}88; color:#f8fafc;")"
+                                            @onclick="@(() => EnfocarZona3DAsync(depNav.vchCodigoZona))">
+                                        @depNav.nvchNombreProyecto (@depNav.vchEsquemaSql)
+                                    </button>
+                                }
                             </div>
 
                             <div class="d-flex align-center" style="gap:6px;">
@@ -351,7 +371,14 @@
                                                                             @onclick="@(() => SeguirMonito3DAsync(ag))">
                                                                         Ubicar
                                                                     </button>
-                                                                    @if (ag.vchCodigoAgente != "agente-estratega-ia")
+                                                                    @if (ag.vchCodigoAgente == "agente-incubadora")
+                                                                    {
+                                                                        <button type="button" class="ios-btn ios-btn-incubadora ios-btn-xs"
+                                                                                @onclick="@(() => AbrirEstudioIncubadoraAsync(ag.iIdOficina))">
+                                                                            Fundar
+                                                                        </button>
+                                                                    }
+                                                                    else if (ag.vchCodigoAgente != "agente-estratega-ia")
                                                                     {
                                                                         <button type="button" class="ios-btn ios-btn-primary ios-btn-xs"
                                                                                 @onclick="@(() => AbrirModalOrdenPatron(ag.vchCodigoAgente, ag.iIdOficina))">
@@ -483,7 +510,14 @@
                                     </div>
                                 </div>
 
-                                @if (_agenteSeleccionado.vchCodigoAgente != "agente-estratega-ia")
+                                @if (_agenteSeleccionado.vchCodigoAgente is "agente-incubadora" or "agente-frontend-maui")
+                                {
+                                    <button type="button" class="ios-btn ios-btn-incubadora mb-2" style="width:100%; padding:10px 16px;"
+                                            @onclick="@(async () => { var ofi = _agenteSeleccionado.iIdOficina; _mostrarInspectorAgente = false; await AbrirEstudioIncubadoraAsync(ofi); })">
+                                        Abrir Estudio de Incubación de Proyectos
+                                    </button>
+                                }
+                                @if (_agenteSeleccionado.vchCodigoAgente != "agente-estratega-ia" && _agenteSeleccionado.vchCodigoAgente != "agente-incubadora")
                                 {
                                     <button type="button" class="ios-btn ios-btn-primary mb-3" style="width:100%; padding:10px 16px;"
                                             @onclick="@(() => { var ag = _agenteSeleccionado; _mostrarInspectorAgente = false; AbrirModalOrdenPatron(ag.vchCodigoAgente, ag.iIdOficina); })">
@@ -667,6 +701,330 @@
                                         </DialogActions>
                                     </MudDialog>
 
+                                @* MODAL: ESTUDIO SPLIT-VIEW DE INCUBADORA DE PROYECTOS Y DEPARTAMENTOS DINÁMICOS *@
+                                <MudDialog @bind-Visible="_mostrarModalIncubadora"
+                                           Options="@(new DialogOptions { MaxWidth = MaxWidth.ExtraLarge, FullWidth = true })">
+                                    <TitleContent>
+                                        <div class="d-flex flex-wrap align-center justify-space-between" style="width:100%; gap:10px;">
+                                            <div>
+                                                <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.065em; color:#7dd3fc;">
+                                                    Departamento de Creación de Proyectos desde Cero · Arquitectura Dual
+                                                </div>
+                                                <div class="ios-title" style="font-size:19px; font-weight:700; color:#ffffff;">
+                                                    Estudio de Incubación — Backend + Admin PWA y Triada SharedUI + Web + App Móvil MAUI
+                                                </div>
+                                            </div>
+                                            <div class="d-flex flex-wrap align-center" style="gap:8px;">
+                                                @if (Main.Snapshot.SesionesIncubacion.Count > 0)
+                                                {
+                                                    <select class="ios-select" style="min-width:220px;"
+                                                            value="@(_sesionIncubacionActual?.iIdSesion ?? 0)"
+                                                            @onchange="CambiarSesionIncubacionDesdeSelector">
+                                                        @foreach (var ses in Main.Snapshot.SesionesIncubacion)
+                                                        {
+                                                            <option value="@ses.iIdSesion" style="background:#0f172a; color:#f8fafc;">
+                                                                @ses.vchFolioIncubacion · @(string.IsNullOrWhiteSpace(ses.Acta?.nvchNombreProyecto) ? ses.nvchTituloIdea : ses.Acta.nvchNombreProyecto) (@ses.vchEstatus)
+                                                            </option>
+                                                        }
+                                                    </select>
+                                                }
+                                                <button type="button" class="ios-btn ios-btn-sm"
+                                                        disabled="@_operandoIncubacion"
+                                                        @onclick="@(() => IniciarNuevaEntrevistaIncubadoraAsync(OficinaLocalDefault))">
+                                                    Nueva Entrevista
+                                                </button>
+                                                <button type="button" class="ios-btn ios-btn-sm"
+                                                        disabled="@_operandoIncubacion"
+                                                        @onclick="@(() => _mostrarModalIncubadora = false)">
+                                                    Cerrar
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </TitleContent>
+                                    <DialogContent>
+                                        @if (Main.Snapshot.Departamentos.Count > 0)
+                                        {
+                                            <div class="d-flex flex-wrap align-center mb-3" style="gap:6px;">
+                                                <span style="font-size:11px; font-weight:600; color:rgba(148,163,184,0.88);">
+                                                    Departamentos fundados (@Main.Snapshot.Departamentos.Count):
+                                                </span>
+                                                @foreach (var depCreado in Main.Snapshot.Departamentos)
+                                                {
+                                                    <button type="button" class="ios-btn ios-btn-xs"
+                                                            style="@($"border-color:{depCreado.vchColorHex}99; color:#f8fafc;")"
+                                                            @onclick="@(async () => { _mostrarModalIncubadora = false; await EnfocarZona3DAsync(depCreado.vchCodigoZona); })">
+                                                        Ir a @depCreado.nvchNombreProyecto (@depCreado.vchEsquemaSql · @(depCreado.bIncluyeFrontendMaui ? "2 Agentes" : "1 Agente"))
+                                                    </button>
+                                                }
+                                            </div>
+                                        }
+
+                                        @if (_sesionIncubacionActual == null)
+                                        {
+                                            <div class="ios-card pa-6" style="text-align:center;">
+                                                <div style="font-size:16px; font-weight:700; color:#ffffff; margin-bottom:6px;">
+                                                    Preparando mesa de arquitectura con Arq. Incubadora Back y Arq. Frontend &amp; MAUI...
+                                                </div>
+                                                <div style="font-size:13px; color:rgba(203,213,225,0.85); margin-bottom:14px;">
+                                                    Inicia una entrevista guiada paso a paso donde cada respuesta alimenta el Acta Constitutiva del nuevo proyecto.
+                                                </div>
+                                                <button type="button" class="ios-btn ios-btn-incubadora"
+                                                        disabled="@_operandoIncubacion"
+                                                        @onclick="@(() => IniciarNuevaEntrevistaIncubadoraAsync(OficinaLocalDefault))">
+                                                    Iniciar Entrevista de Nuevo Proyecto
+                                                </button>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            var ultimoMsgAsistente = _sesionIncubacionActual.Mensajes
+                                                .LastOrDefault(m => m.vchEmisor != "PATRON");
+                                            <div class="ios-incubadora-shell">
+                                                @* COLUMNA IZQUIERDA: ENTREVISTA PASO A PASO CON LOS 2 ARQUITECTOS *@
+                                                <section class="ios-incub-chat-pane">
+                                                    <div class="ios-incub-pane-header">
+                                                        <div class="d-flex flex-wrap align-center" style="gap:8px;">
+                                                            <span class="ios-pill" style="border-color:rgba(14,165,233,0.55); color:#bae6fd;">
+                                                                Arq. Incubadora Back
+                                                            </span>
+                                                            <span class="ios-pill" style="border-color:rgba(236,72,153,0.55); color:#fbcfe8;">
+                                                                Arq. Frontend &amp; MAUI
+                                                            </span>
+                                                        </div>
+                                                        <span class="ios-pill tabular-nums" style="border-color:rgba(48,209,88,0.45); color:#86efac;">
+                                                            Etapa @Math.Clamp(_sesionIncubacionActual.iEtapaActual, 1, 6) de 6 · @_sesionIncubacionActual.vchFolioIncubacion
+                                                        </span>
+                                                    </div>
+
+                                                    <div class="ios-incub-messages">
+                                                        @foreach (var msg in _sesionIncubacionActual.Mensajes)
+                                                        {
+                                                            var claseBurbuja = msg.vchEmisor == "PATRON"
+                                                                ? "patron"
+                                                                : (msg.vchEmisor == "AGENTE_FRONT" ? "front" : "back");
+                                                            var colorAutor = msg.vchEmisor == "PATRON"
+                                                                ? "#93c5fd"
+                                                                : (msg.vchEmisor == "AGENTE_FRONT" ? "#f472b6" : "#38bdf8");
+                                                            <div class="ios-incub-msg @claseBurbuja">
+                                                                <div class="d-flex align-center justify-space-between mb-1" style="gap:8px; font-size:11px;">
+                                                                    <strong style="color:@colorAutor;">@LimpiarEmojis(msg.nvchNombreEmisor)</strong>
+                                                                    <span class="tabular-nums" style="color:rgba(148,163,184,0.82);">
+                                                                        @msg.dtFecha.ToLocalTime().ToString("HH:mm")
+                                                                    </span>
+                                                                </div>
+                                                                <div style="white-space:pre-line;">@LimpiarEmojis(LimpiarEtiquetasInternas(msg.nvchTexto))</div>
+                                                                @RenderGaleriaFolio(_sesionIncubacionActual.vchFolioIncubacion, msg.ArchivosAdjuntos)
+
+                                                                @if (ReferenceEquals(msg, ultimoMsgAsistente) && msg.OpcionesRapidas != null && msg.OpcionesRapidas.Count > 0 && _sesionIncubacionActual.vchEstatus != "FUNDADO")
+                                                                {
+                                                                    <div class="d-flex flex-wrap mt-3" style="gap:6px;">
+                                                                        @foreach (var opt in msg.OpcionesRapidas)
+                                                                        {
+                                                                            <button type="button" class="ios-incub-chip"
+                                                                                    disabled="@_operandoIncubacion"
+                                                                                    @onclick="@(() => EnviarOpcionRapidaIncubacionAsync(opt))">
+                                                                                @LimpiarEmojis(opt)
+                                                                            </button>
+                                                                        }
+                                                                    </div>
+                                                                }
+                                                            </div>
+                                                        }
+                                                    </div>
+
+                                                    @if (_sesionIncubacionActual.vchEstatus != "FUNDADO")
+                                                    {
+                                                        <div class="ios-incub-composer">
+                                                            <div class="ios-dropzone" data-ofia-slot="INCUBADORA">
+                                                                <textarea class="ios-textarea" rows="2"
+                                                                          placeholder="Escribe tus indicaciones, módulos o decisiones aquí (también puedes pegar bocetos o diagramas con Ctrl+V)..."
+                                                                          @bind="_respuestaIncubacion"></textarea>
+                                                                @RenderBarraAdjuntos("INCUBADORA", _adjuntosIncubacion)
+                                                            </div>
+                                                            <div class="d-flex justify-end mt-2">
+                                                                <button type="button" class="ios-btn ios-btn-primary ios-btn-sm"
+                                                                        disabled="@_operandoIncubacion"
+                                                                        @onclick="EnviarRespuestaIncubacionAsync">
+                                                                    @(_operandoIncubacion ? "Registrando decisión..." : "Enviar Respuesta a los Arquitectos")
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    }
+                                                </section>
+
+                                                @* COLUMNA DERECHA: ACTA CONSTITUTIVA EN VIVO + BOTÓN DE FUNDACIÓN *@
+                                                <aside class="ios-incub-acta-pane">
+                                                    <div class="ios-incub-pane-header">
+                                                        <div>
+                                                            <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#6ee7b7;">
+                                                                Acta Constitutiva en Vivo
+                                                            </div>
+                                                            <div style="font-size:13.5px; font-weight:700; color:#ffffff;">
+                                                                Decisiones Registradas (100% Editables)
+                                                            </div>
+                                                        </div>
+                                                        <span class="ios-pill" style="font-size:10.5px;">
+                                                            @(_actaEdit.bIncluyeFrontendMaui ? "Suite Doble · 2 Agentes" : "Sala Simple · 1 Agente")
+                                                        </span>
+                                                    </div>
+
+                                                    <div class="ios-incub-acta-body">
+                                                        <div class="d-flex flex-wrap" style="gap:10px;">
+                                                            <div style="flex:1.4; min-width:170px;">
+                                                                <label class="ios-incub-field-label">Nombre del Proyecto (PascalCase)</label>
+                                                                <input type="text" class="ios-search-input" placeholder="Ej. ConectaClinica"
+                                                                       @bind="_actaEdit.nvchNombreProyecto" />
+                                                            </div>
+                                                            <div style="flex:0.8; min-width:110px;">
+                                                                <label class="ios-incub-field-label">Esquema SQL (4 letras)</label>
+                                                                <input type="text" class="ios-search-input" maxlength="6" placeholder="Ej. CCIA"
+                                                                       style="text-transform:uppercase; font-family:var(--ios-mono);"
+                                                                       @bind="_actaEdit.vchEsquemaSql" />
+                                                            </div>
+                                                        </div>
+
+                                                        <div>
+                                                            <label class="ios-incub-field-label">Propósito y Alcance del Sistema</label>
+                                                            <textarea class="ios-textarea" rows="2" placeholder="Objetivo operativo del nuevo sistema..."
+                                                                      @bind="_actaEdit.nvchPropositoNegocio"></textarea>
+                                                        </div>
+
+                                                        <div class="ios-card" style="padding:10px 12px; border-color:rgba(236,72,153,0.38); background:rgba(236,72,153,0.08);">
+                                                            <MudSwitch T="bool" @bind-Value="_actaEdit.bIncluyeFrontendMaui" Color="Color.Secondary"
+                                                                       Label="Incluir Triada SharedUI + Web + App Móvil .NET MAUI (2 Agentes)" />
+                                                            <div style="font-size:11.5px; color:rgba(251,207,232,0.92); margin-top:2px; line-height:1.4;">
+                                                                @if (_actaEdit.bIncluyeFrontendMaui)
+                                                                {
+                                                                    <span>Se crearán <strong>2 agentes especialistas</strong> (Backend/Admin PWA + Frontend SharedUI/MAUI) y una <strong>Suite Doble 3D</strong>. Con una sola modificación en SharedUI tendrás lista tanto la Web como la App Móvil (patrón SANTIAGOIA).</span>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <span>Se creará <strong>1 agente especialista</strong> con Backend (.Share + .API) y PWA Administrativa desde PlantillaPWA en una sala individual.</span>
+                                                                }
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="d-flex flex-wrap" style="gap:10px;">
+                                                            <div style="flex:1; min-width:160px;">
+                                                                <label class="ios-incub-field-label">Ala / Sede del Nuevo Departamento</label>
+                                                                <select class="ios-select" style="width:100%;" @bind="_actaEdit.iIdOficinaSede">
+                                                                    <option value="1" style="background:#0f172a; color:#f8fafc;">Ala de Alan (D:\Proyectos)</option>
+                                                                    <option value="2" style="background:#0f172a; color:#f8fafc;">Ala de Magdaleno (C:\AgenteConecta)</option>
+                                                                </select>
+                                                            </div>
+                                                            <div style="flex:1; min-width:160px;">
+                                                                <label class="ios-incub-field-label">Color del Departamento</label>
+                                                                <div class="d-flex align-center flex-wrap" style="gap:7px; padding-top:4px;">
+                                                                    @foreach (var colHex in ColoresDepartamentoSugeridos)
+                                                                    {
+                                                                        <button type="button"
+                                                                                class="ios-swatch-btn @(string.Equals(_actaEdit.vchColorHex, colHex, StringComparison.OrdinalIgnoreCase) ? "active" : "")"
+                                                                                style="background:@colHex;"
+                                                                                @onclick="@(() => _actaEdit.vchColorHex = colHex)"></button>
+                                                                    }
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="d-flex flex-wrap" style="gap:10px;">
+                                                            <div style="flex:1; min-width:160px;">
+                                                                <label class="ios-incub-field-label">Arquitectura Multi-Tenant</label>
+                                                                <input type="text" class="ios-search-input"
+                                                                       @bind="_actaEdit.vchTipoTenancy" />
+                                                            </div>
+                                                            <div style="flex:1; min-width:160px;">
+                                                                <label class="ios-incub-field-label">Roles de Seguridad</label>
+                                                                <input type="text" class="ios-search-input"
+                                                                       @bind="_actaEdit.nvchRolesAcceso" />
+                                                            </div>
+                                                        </div>
+
+                                                        <div>
+                                                            <label class="ios-incub-field-label">Módulos Iniciales MVP (separados por coma)</label>
+                                                            <input type="text" class="ios-search-input"
+                                                                   placeholder="Ej. Pacientes, Citas, Expediente Clinico, Cobranza"
+                                                                   @bind="_modulosMvpTexto" />
+                                                        </div>
+
+                                                        <MudSwitch T="bool" @bind-Value="_actaEdit.bTieneWorker" Color="Color.Info"
+                                                                   Label="Requiere servicio Worker / procesos programados en segundo plano" />
+
+                                                        @if (_actaEdit.BitacoraDecisiones != null && _actaEdit.BitacoraDecisiones.Count > 0)
+                                                        {
+                                                            <div class="ios-card" style="padding:9px 12px;">
+                                                                <div class="ios-incub-field-label">Bitácora de Decisiones (@_actaEdit.BitacoraDecisiones.Count)</div>
+                                                                <div style="max-height:115px; overflow-y:auto; font-size:11.5px; color:rgba(226,232,240,0.86); display:flex; flex-direction:column; gap:4px;">
+                                                                    @foreach (var bit in _actaEdit.BitacoraDecisiones)
+                                                                    {
+                                                                        <div>• @LimpiarEmojis(bit)</div>
+                                                                    }
+                                                                </div>
+                                                            </div>
+                                                        }
+
+                                                        @if (!string.IsNullOrWhiteSpace(_sesionIncubacionActual.nvchResumenFundacion))
+                                                        {
+                                                            <div class="ios-card" style="padding:10px 12px; border-color:rgba(48,209,88,0.5); background:rgba(48,209,88,0.10);">
+                                                                <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:#86efac; margin-bottom:4px;">
+                                                                    Departamento Fundado y Compilado con 0 Errores
+                                                                </div>
+                                                                <div style="font-size:12px; color:#f8fafc; white-space:pre-line;">
+                                                                    @LimpiarEmojis(_sesionIncubacionActual.nvchResumenFundacion)
+                                                                </div>
+                                                            </div>
+                                                        }
+                                                    </div>
+
+                                                    <div class="ios-incub-acta-footer">
+                                                        @if (!string.IsNullOrWhiteSpace(_mensajeProgresoFundacion))
+                                                        {
+                                                            <div style="font-size:12px; font-weight:600; color:#7dd3fc; padding:6px 8px; border-radius:9px; background:rgba(14,165,233,0.14);">
+                                                                @_mensajeProgresoFundacion
+                                                            </div>
+                                                        }
+
+                                                        @if (_sesionIncubacionActual.vchEstatus == "FUNDADO")
+                                                        {
+                                                            var depAsociado = Main.Snapshot.Departamentos.FirstOrDefault(d => d.iIdDepartamento == _sesionIncubacionActual.iIdDepartamentoCreado);
+                                                            <div class="d-flex flex-wrap justify-space-between" style="gap:8px;">
+                                                                @if (depAsociado != null)
+                                                                {
+                                                                    @if (!string.IsNullOrWhiteSpace(depAsociado.nvchRutaScriptSqlFundacional))
+                                                                    {
+                                                                        <button type="button" class="ios-btn ios-btn-xs"
+                                                                                @onclick="@(() => CopiarTextoAsync(depAsociado.nvchRutaScriptSqlFundacional, "Ruta del script SQL fundacional copiada."))">
+                                                                            Copiar SQL Fundacional
+                                                                        </button>
+                                                                    }
+                                                                    <button type="button" class="ios-btn ios-btn-success" style="flex:1;"
+                                                                            @onclick="@(async () => { _mostrarModalIncubadora = false; await EnfocarZona3DAsync(depAsociado.vchCodigoZona); })">
+                                                                        Volar al Nuevo Cuarto 3D (@depAsociado.nvchNombreProyecto)
+                                                                    </button>
+                                                                }
+                                                            </div>
+                                                        }
+                                                        else
+                                                        {
+                                                            <div class="d-flex flex-wrap justify-space-between" style="gap:8px;">
+                                                                <button type="button" class="ios-btn ios-btn-sm"
+                                                                        disabled="@_operandoIncubacion"
+                                                                        @onclick="GuardarActaIncubacionAsync">
+                                                                    Guardar Acta
+                                                                </button>
+                                                                <button type="button" class="ios-btn ios-btn-success" style="flex:1;"
+                                                                        disabled="@(_operandoIncubacion || string.IsNullOrWhiteSpace(_actaEdit.nvchNombreProyecto))"
+                                                                        @onclick="FundarProyectoIncubadoAsync">
+                                                                    @(_operandoIncubacion ? "Construyendo Proyecto y Cuarto 3D..." : "Fundar Proyecto y Construir Departamento")
+                                                                </button>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                </aside>
+                                            </div>
+                                        }
+                                    </DialogContent>
+                                </MudDialog>
+
 @if (!string.IsNullOrWhiteSpace(_urlLightboxAbierto))
 {
     <div class="ios-lightbox-backdrop" @onclick="@(() => _urlLightboxAbierto = "")">
@@ -728,6 +1086,21 @@
     private bool _ordenEnviando;
     private DtoSaveConfiguracionOficina _cfgForm = new();
     private DtoOrdenDirectaPatron _ordenForm = new();
+
+    // Estado del Estudio Split-View de Incubadora de Proyectos y Departamentos Dinámicos
+    private bool _mostrarModalIncubadora;
+    private OfiaSesionIncubacion? _sesionIncubacionActual;
+    private OfiaActaProyecto _actaEdit = new();
+    private string _modulosMvpTexto = "";
+    private string _respuestaIncubacion = "";
+    private readonly List<OfiaAdjuntoInput> _adjuntosIncubacion = new();
+    private bool _operandoIncubacion;
+    private string _mensajeProgresoFundacion = "";
+
+    private static readonly string[] ColoresDepartamentoSugeridos =
+    {
+        "#0EA5E9", "#10B981", "#8B5CF6", "#EC4899", "#F59E0B", "#06B6D4", "#6366F1", "#14B8A6"
+    };
 
     private sealed record AlaRoster(int Id, string Titulo, string Etiqueta, string Raiz, string Acento);
     private sealed record EstadoVisualAgente(bool Ocupado, string Badge, string Ubicacion, string Zona3D, string ColorHex,
@@ -1941,6 +2314,8 @@ StringComparison.OrdinalIgnoreCase));
     private static string ObtenerInicialesAgente(OfiaAgenteEstado ag)
     {
         var cod = (ag.vchCodigoAgente ?? "").ToLowerInvariant();
+        if (cod == "agente-incubadora") return "IB";
+        if (cod == "agente-frontend-maui" || cod.EndsWith("-front")) return "FM";
         if (cod.Contains("geoconecta")) return "GC";
         if (cod.Contains("conectanegocios")) return "CN";
         if (cod.Contains("conectalanding")) return "CL";
@@ -2367,6 +2742,23 @@ StringComparison.OrdinalIgnoreCase));
                 pFirma != null ? $"{pFirma.vchFolio} · {pFirma.nvchTitulo}" : "");
         }
 
+        if (ag.vchCodigoAgente is "agente-incubadora" or "agente-frontend-maui" || ag.vchZonaActual == "ZONA_INCUBADORA")
+        {
+            var esFront = ag.vchCodigoAgente == "agente-frontend-maui";
+            return new(false, "En Incubadora", "Incubadora de Proyectos", "ZONA_INCUBADORA",
+                esFront ? "#ec4899" : "#0ea5e9",
+                esFront ? "rgba(236,72,153,0.16)" : "rgba(14,165,233,0.16)",
+                esFront ? "#fbcfe8" : "#bae6fd",
+                esFront ? "SharedUI + Web + App Móvil MAUI" : "Listo para entrevistar y fundar proyectos");
+        }
+
+        if ((ag.vchZonaActual ?? "").StartsWith("DEPTO_", StringComparison.OrdinalIgnoreCase))
+        {
+            return new(false, "En Departamento", $"Depto {ag.nvchProyectoObjetivo}", ag.vchZonaActual ?? "CUBICULO",
+                "#10b981", "rgba(16,185,129,0.16)", "#a7f3d0",
+                "Estación activa y compilada en su nuevo cuarto");
+        }
+
         return new(false, "Disponible", "Sala Recreativa", "SALA_VIDEOJUEGOS",
             "rgba(148,163,184,0.45)", "rgba(255,255,255,0.06)", "#cbd5e1", "");
     }
@@ -2404,7 +2796,7 @@ StringComparison.OrdinalIgnoreCase));
 
     private List<OfiaAgenteEstado> AgentesDisponiblesOrden(int iIdOficina) =>
         Main.Snapshot.Agentes
-            .Where(a => a.iIdOficina == iIdOficina && a.vchCodigoAgente != "agente-estratega-ia")
+            .Where(a => a.iIdOficina == iIdOficina && a.vchCodigoAgente != "agente-estratega-ia" && a.vchCodigoAgente != "agente-incubadora")
             .ToList();
 
     private void CambiarOficinaModalOrden(int nuevaOficina)
@@ -2473,6 +2865,7 @@ StringComparison.OrdinalIgnoreCase));
     {
         "INCIDENCIA" => _adjuntosIncidencia,
         "ITERACION" => _adjuntosIteracion,
+        "INCUBADORA" => _adjuntosIncubacion,
         "ORDEN" => _ordenForm.Adjuntos,
         _ => _adjuntosConsulta
     };
@@ -2775,6 +3168,229 @@ x.iIdOficina == _agenteSeleccionado.iIdOficina) ?? _agenteSeleccionado;
         AbrirEscritorioPatron(iIdOficina);
         StateHasChanged();
         return Task.CompletedTask;
+    }
+
+    [JSInvokable]
+    public async Task OnIncubadoraClickedFromCanvas()
+    {
+        await AbrirEstudioIncubadoraAsync(_filtroOficina is 1 or 2 ? _filtroOficina : OficinaLocalDefault);
+        StateHasChanged();
+    }
+
+    private async Task AbrirEstudioIncubadoraAsync(int oficinaPreferida)
+    {
+        _mensajeProgresoFundacion = "";
+        _mostrarModalIncubadora = true;
+
+        var abierta = Main.Snapshot.SesionesIncubacion
+            .FirstOrDefault(s => s.vchEstatus != "FUNDADO")
+            ?? Main.Snapshot.SesionesIncubacion.FirstOrDefault();
+
+        if (abierta != null)
+        {
+            SincronizarEditorActa(abierta);
+            StateHasChanged();
+            return;
+        }
+
+        await IniciarNuevaEntrevistaIncubadoraAsync(oficinaPreferida);
+    }
+
+    private async Task IniciarNuevaEntrevistaIncubadoraAsync(int oficinaSolicitante)
+    {
+        _operandoIncubacion = true;
+        _mensajeProgresoFundacion = "";
+        try
+        {
+            var ofi = oficinaSolicitante == 2 ? 2 : 1;
+            var (msg, sesion) = await Main.PostIniciarIncubacionAsync(new DtoIniciarIncubacion
+            {
+                iIdOficinaSolicitante = ofi,
+                nvchIdeaInicial = ""
+            });
+
+            await Main.PostGetEstadoAsync();
+            if (sesion != null)
+            {
+                SincronizarEditorActa(sesion);
+            }
+            else if (Main.Snapshot.SesionesIncubacion.Count > 0)
+            {
+                SincronizarEditorActa(Main.Snapshot.SesionesIncubacion[0]);
+            }
+        }
+        finally
+        {
+            _operandoIncubacion = false;
+            StateHasChanged();
+        }
+    }
+
+    private void CambiarSesionIncubacionDesdeSelector(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var idSes))
+        {
+            var ses = Main.Snapshot.SesionesIncubacion.FirstOrDefault(x => x.iIdSesion == idSes);
+            if (ses != null)
+                SincronizarEditorActa(ses);
+        }
+    }
+
+    private void SincronizarEditorActa(OfiaSesionIncubacion sesion)
+    {
+        _sesionIncubacionActual = sesion;
+        var src = sesion.Acta ?? new OfiaActaProyecto();
+        _actaEdit = new OfiaActaProyecto
+        {
+            nvchNombreProyecto = src.nvchNombreProyecto ?? "",
+            vchSlug = src.vchSlug ?? "",
+            nvchPropositoNegocio = src.nvchPropositoNegocio ?? "",
+            vchTipoTenancy = string.IsNullOrWhiteSpace(src.vchTipoTenancy) ? "MultiCliente SaaS (iIdCliente aislado)" : src.vchTipoTenancy,
+            nvchRolesAcceso = string.IsNullOrWhiteSpace(src.nvchRolesAcceso) ? "SuperAdmin, AdminCliente, Operativo" : src.nvchRolesAcceso,
+            vchEsquemaSql = src.vchEsquemaSql ?? "",
+            vchColorHex = string.IsNullOrWhiteSpace(src.vchColorHex) ? "#0EA5E9" : src.vchColorHex,
+            bIncluyeFrontendMaui = src.bIncluyeFrontendMaui,
+            bTieneWorker = src.bTieneWorker,
+            iIdOficinaSede = src.iIdOficinaSede is 1 or 2 ? src.iIdOficinaSede : OficinaLocalDefault,
+            ModulosMvp = (src.ModulosMvp ?? new List<string>()).ToList(),
+            Integraciones = (src.Integraciones ?? new List<string>()).ToList(),
+            BitacoraDecisiones = (src.BitacoraDecisiones ?? new List<string>()).ToList()
+        };
+        _modulosMvpTexto = string.Join(", ", _actaEdit.ModulosMvp);
+    }
+
+    private OfiaActaProyecto ConstruirActaDesdeEditor()
+    {
+        var mods = (_modulosMvpTexto ?? "")
+            .Split(new[] { ',', ';', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(m => m.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        _actaEdit.ModulosMvp = mods;
+        return _actaEdit;
+    }
+
+    private async Task EnviarOpcionRapidaIncubacionAsync(string opcion)
+    {
+        _respuestaIncubacion = opcion;
+        await EnviarRespuestaIncubacionAsync();
+    }
+
+    private async Task EnviarRespuestaIncubacionAsync()
+    {
+        if (_sesionIncubacionActual == null) return;
+        if (string.IsNullOrWhiteSpace(_respuestaIncubacion) && _adjuntosIncubacion.Count == 0)
+        {
+            Snackbar.Add("Selecciona una opción rápida, escribe tu respuesta o pega un boceto con Ctrl+V.", Severity.Warning);
+            return;
+        }
+
+        _operandoIncubacion = true;
+        try
+        {
+            // Primero sincronizamos cualquier ajuste manual hecho en el panel derecho del Acta
+            await Main.PostActualizarActaIncubacionAsync(new DtoActualizarActaIncubacion
+            {
+                iIdSesion = _sesionIncubacionActual.iIdSesion,
+                Acta = ConstruirActaDesdeEditor()
+            });
+
+            var (msg, actualizada) = await Main.PostResponderIncubacionAsync(new DtoResponderIncubacion
+            {
+                iIdSesion = _sesionIncubacionActual.iIdSesion,
+                nvchRespuesta = _respuestaIncubacion.Trim(),
+                Adjuntos = _adjuntosIncubacion.ToList()
+            });
+
+            _respuestaIncubacion = "";
+            _adjuntosIncubacion.Clear();
+            await Main.PostGetEstadoAsync();
+
+            if (actualizada != null)
+            {
+                SincronizarEditorActa(actualizada);
+            }
+            else
+            {
+                var recargada = Main.Snapshot.SesionesIncubacion.FirstOrDefault(s => s.iIdSesion == _sesionIncubacionActual.iIdSesion);
+                if (recargada != null) SincronizarEditorActa(recargada);
+            }
+        }
+        finally
+        {
+            _operandoIncubacion = false;
+        }
+    }
+
+    private async Task GuardarActaIncubacionAsync()
+    {
+        if (_sesionIncubacionActual == null) return;
+        _operandoIncubacion = true;
+        try
+        {
+            var (msg, actualizada) = await Main.PostActualizarActaIncubacionAsync(new DtoActualizarActaIncubacion
+            {
+                iIdSesion = _sesionIncubacionActual.iIdSesion,
+                Acta = ConstruirActaDesdeEditor()
+            });
+            await Main.PostGetEstadoAsync();
+            if (actualizada != null) SincronizarEditorActa(actualizada);
+            Snackbar.Add(LimpiarEmojis(msg.vchMessage), Severity.Success);
+        }
+        finally
+        {
+            _operandoIncubacion = false;
+        }
+    }
+
+    private async Task FundarProyectoIncubadoAsync()
+    {
+        if (_sesionIncubacionActual == null) return;
+        var actaFinal = ConstruirActaDesdeEditor();
+        if (string.IsNullOrWhiteSpace(actaFinal.nvchNombreProyecto))
+        {
+            Snackbar.Add("Indica el nombre del nuevo proyecto en el Acta Constitutiva antes de fundarlo.", Severity.Warning);
+            return;
+        }
+
+        _operandoIncubacion = true;
+        _mensajeProgresoFundacion = actaFinal.bIncluyeFrontendMaui
+            ? $"Clonando PlantillaPWA + Triada SharedUI/Web/MAUI para {actaFinal.nvchNombreProyecto}, creando 2 worktrees, compilando con 0 errores y construyendo Suite Doble 3D..."
+            : $"Clonando PlantillaPWA para {actaFinal.nvchNombreProyecto}, creando worktree, compilando con 0 errores y construyendo Sala 3D...";
+        StateHasChanged();
+
+        try
+        {
+            var (msg, nuevoDepto) = await Main.PostFundarProyectoIncubadoAsync(new DtoFundarProyectoIncubado
+            {
+                iIdSesion = _sesionIncubacionActual.iIdSesion,
+                ActaFinalOverride = actaFinal
+            });
+
+            await Main.PostGetEstadoAsync();
+            var sesRecargada = Main.Snapshot.SesionesIncubacion.FirstOrDefault(s => s.iIdSesion == _sesionIncubacionActual.iIdSesion);
+            if (sesRecargada != null)
+                SincronizarEditorActa(sesRecargada);
+
+            if (nuevoDepto != null)
+            {
+                _mensajeProgresoFundacion = "";
+                _mostrarModalIncubadora = false;
+                Snackbar.Add($"Departamento {nuevoDepto.nvchNombreDepartamento} fundado, compilado con 0 errores y construido en la oficina.", Severity.Success);
+                await EmpujarEscenaAsync();
+                await EnfocarZona3DAsync(nuevoDepto.vchCodigoZona);
+            }
+            else
+            {
+                _mensajeProgresoFundacion = "";
+                Snackbar.Add(LimpiarEmojis(msg.vchMessage), Severity.Warning);
+            }
+        }
+        finally
+        {
+            _operandoIncubacion = false;
+            _mensajeProgresoFundacion = "";
+        }
     }
 
     private async Task ForzarRondaGlobalAsync()

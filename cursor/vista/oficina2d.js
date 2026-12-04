@@ -9,16 +9,19 @@ window.oficina2DEngine = (() => {
     let tick = 0;
 
     const WORLD_W = 1100;
-    const WORLD_H = 640;
+    let worldH = 640;
 
     const ZONES = [
         { id: "ALA_MAG", x: 16, y: 206, w: 424, h: 418, title: "Ala Magdaleno", bg: "#172554", border: "#3B82F6", oficina: 2 },
         { id: "ALA_ALAN", x: 660, y: 206, w: 424, h: 418, title: "Ala Alan", bg: "#2E1065", border: "#8B5CF6", oficina: 1 },
         { id: "OFICINA_MAG", x: 16, y: 8, w: 424, h: 196, title: "Dirección · Magdaleno", bg: "#134E4A", border: "#14B8A6", oficina: 2 },
         { id: "OFICINA_ALAN", x: 660, y: 8, w: 424, h: 196, title: "Dirección · Alan", bg: "#78350F", border: "#F59E0B", oficina: 1 },
+        { id: "ZONA_INCUBADORA", x: 452, y: 12, w: 196, h: 130, title: "Incubadora de Proyectos", bg: "#0C4A6E", border: "#0EA5E9", glow: true },
         { id: "SALA_JUNTAS", x: 452, y: 150, w: 196, h: 320, title: "Sala Común", bg: "#0F172A", border: "#38BDF8" },
         { id: "SALA_VIDEOJUEGOS", x: 446, y: 482, w: 206, h: 142, title: "Sala Recreativa y SQL", bg: "#1E1B4B", border: "#D946EF" }
     ];
+    let dynamicZones = [];
+    let dynamicDesks = [];
 
     let sprites = {};
     let vista = 0;
@@ -48,7 +51,11 @@ window.oficina2DEngine = (() => {
         "1:agente-conectalanding":  { x: 1030, y: 310 },
         "1:agente-santiagoia":      { x: 760, y: 470 },
         "1:agente-qa-e2e":          { x: 900, y: 470 },
-        "1:agente-estratega-ia":    { x: 1030, y: 470 }
+        "1:agente-estratega-ia":    { x: 1030, y: 470 },
+        "1:agente-incubadora":      { x: 498, y: 92 },
+        "2:agente-incubadora":      { x: 498, y: 92 },
+        "1:agente-frontend-maui":   { x: 602, y: 92 },
+        "2:agente-frontend-maui":   { x: 602, y: 92 }
     };
     const SLOTS_PATRON = {
         1: [{ x: 804, y: 146 }, { x: 850, y: 146 }, { x: 896, y: 146 }, { x: 942, y: 146 }, { x: 827, y: 170 }, { x: 919, y: 170 }],
@@ -90,12 +97,18 @@ window.oficina2DEngine = (() => {
         if (matchEst(["APROBADO_EN_COLA", "PROGRAMANDO_WORKTREE", "CORRIGIENDO_ERRORES"]) || (a.vchZonaActual === "CUBICULO" && a.vchEstadoAnimacion === "BUILDING")) {
             return { x: desk.x, y: desk.y, anim: "TYPING" };
         }
-        const firma = matchEst(["PENDIENTE_FIRMA_PATRON", "ENTREGANDO_REPORTE"]);
+        const firma = matchEst(["PENDIENTE_FIRMA_PATRON", "ENTREGANDO_REPORTE", "EN_REVISION_PATRON"]);
         if (firma || a.vchZonaActual === "OFICINA_PATRON") {
             const destOfi = firma ? ((firma.iIdOficinaDestino ?? firma.IIdOficinaDestino) || oficina) : oficina;
             const slots = SLOTS_PATRON[destOfi] || SLOTS_PATRON[2];
             const p = slots[(idx ?? (a.iIdAgente || 0)) % slots.length];
             return { x: p.x, y: p.y, anim: "WAITING_APPROVAL" };
+        }
+        if (a.vchCodigoAgente === "agente-incubadora" || a.vchCodigoAgente === "agente-frontend-maui" || a.vchZonaActual === "ZONA_INCUBADORA") {
+            return { x: desk.x, y: desk.y, anim: "TYPING" };
+        }
+        if (String(a.vchZonaActual || "").startsWith("DEPTO_")) {
+            return { x: desk.x, y: desk.y, anim: "TYPING" };
         }
         const s = SLOTS_ARCADE[(idx ?? Math.max(0, (a.iIdAgente || 1) - 1)) % SLOTS_ARCADE.length];
         return { x: s.x, y: s.y, anim: "PLAYING_GAMES" };
@@ -107,7 +120,7 @@ window.oficina2DEngine = (() => {
         ctx = canvas.getContext("2d");
         dotNetRef = netRef;
         canvas.width = WORLD_W;
-        canvas.height = WORLD_H;
+        canvas.height = worldH;
 
         canvas.onclick = handleCanvasClick;
 
@@ -124,6 +137,50 @@ window.oficina2DEngine = (() => {
         const rawVista = snapshot.iIdOficinaVista ?? snapshot.IIdOficinaVista;
         vista = typeof rawVista === "number" ? rawVista : 0;
         campus = !!(snapshot.bCampus ?? snapshot.BCampus) || vista === 0;
+
+        const deptos = snapshot.departamentos || snapshot.Departamentos || [];
+        dynamicZones = [];
+        dynamicDesks = [];
+        let maxY = 640;
+        deptos.forEach(d => {
+            const rx = d.iRoomX ?? d.IRoomX ?? 660;
+            const ry = d.iRoomY ?? d.IRoomY ?? 644;
+            const rw = d.iRoomW ?? d.IRoomW ?? 424;
+            const rh = d.iRoomH ?? d.IRoomH ?? 178;
+            const sede = d.iIdOficinaSede ?? d.IIdOficinaSede ?? 1;
+            const dual = !!(d.bIncluyeFrontendMaui ?? d.BIncluyeFrontendMaui);
+            const col = d.vchColorHex || d.VchColorHex || "#0EA5E9";
+            const deskBX = d.iDeskBackX ?? d.IDeskBackX ?? (rx + 98);
+            const deskBY = d.iDeskBackY ?? d.IDeskBackY ?? (ry + 96);
+            const deskFX = d.iDeskFrontX ?? d.IDeskFrontX ?? (rx + rw - 98);
+            const deskFY = d.iDeskFrontY ?? d.IDeskFrontY ?? (ry + 96);
+            const codB = d.vchCodigoAgenteBack || d.VchCodigoAgenteBack || "";
+            const codF = d.vchCodigoAgenteFront || d.VchCodigoAgenteFront || "";
+
+            if (codB) {
+                ESCRITORIOS[`${sede}:${codB}`] = { x: deskBX, y: deskBY };
+                dynamicDesks.push({ x: deskBX - 48, y: deskBY - 26, c: col, oficina: sede });
+            }
+            if (dual && codF) {
+                ESCRITORIOS[`${sede}:${codF}`] = { x: deskFX, y: deskFY };
+                dynamicDesks.push({ x: deskFX - 48, y: deskFY - 26, c: "#EC4899", oficina: sede, mobile: true });
+            }
+            dynamicZones.push({
+                id: d.vchCodigoZona || d.VchCodigoZona || "DEPTO_NUEVO",
+                x: rx, y: ry, w: rw, h: rh,
+                title: d.nvchNombreDepartamento || d.NvchNombreDepartamento || "Nuevo Departamento",
+                bg: "rgba(15, 23, 42, 0.86)",
+                border: col,
+                oficina: sede,
+                glow: true
+            });
+            if (ry + rh + 24 > maxY) maxY = ry + rh + 24;
+        });
+        if (maxY !== worldH) {
+            worldH = maxY;
+            if (canvas) canvas.height = worldH;
+        }
+
         const props = snapshot.propuestas || snapshot.Propuestas || [];
         foldersByOffice = { 1: 0, 2: 0 };
         totalByOffice = { 1: 0, 2: 0 };
@@ -132,14 +189,19 @@ window.oficina2DEngine = (() => {
             const est = p.vchEstatus || p.VchEstatus || "";
             if (dest === 1 || dest === 2) {
                 totalByOffice[dest]++;
-                if (est === "PENDIENTE_FIRMA_PATRON" || est === "POSPUESTO" || est === "ERROR_COMPILACION") foldersByOffice[dest]++;
+                if (est === "PENDIENTE_FIRMA_PATRON" || est === "POSPUESTO" || est === "ERROR_COMPILACION" || est === "EN_REVISION_PATRON") foldersByOffice[dest]++;
             }
         });
         const list = snapshot.agentes || snapshot.Agentes || [];
         const seen = new Set();
 
         list.forEach((a, idx) => {
-            const code = `${a.iIdOficina || 0}:${a.vchCodigoAgente}`;
+            const ofi = a.iIdOficina || 2;
+            const esHubIncubadora = (a.vchCodigoAgente === "agente-incubadora" || a.vchCodigoAgente === "agente-frontend-maui");
+            if (esHubIncubadora && (campus ? ofi !== 1 : vista !== ofi)) return;
+            if (!esHubIncubadora && !oficinaVisible(ofi)) return;
+
+            const code = `${ofi}:${a.vchCodigoAgente}`;
             seen.add(code);
             const dest = destinoAgente(a, props, idx);
             const targetX = dest.x;
@@ -179,7 +241,7 @@ window.oficina2DEngine = (() => {
         if (!canvas || !dotNetRef) return;
         const rect = canvas.getBoundingClientRect();
         const scaleX = WORLD_W / rect.width;
-        const scaleY = WORLD_H / rect.height;
+        const scaleY = worldH / rect.height;
         const mx = (evt.clientX - rect.left) * scaleX;
         const my = (evt.clientY - rect.top) * scaleY;
 
@@ -191,6 +253,12 @@ window.oficina2DEngine = (() => {
                 dotNetRef.invokeMethodAsync("OnAgenteClickedFromCanvas", key);
                 return;
             }
+        }
+
+        const incub = ZONES.find(z => z.id === "ZONA_INCUBADORA" && mx >= z.x && mx <= z.x + z.w && my >= z.y && my <= z.y + z.h);
+        if (incub) {
+            dotNetRef.invokeMethodAsync("OnIncubadoraClickedFromCanvas");
+            return;
         }
 
         // Buscar primero las oficinas ejecutivas (OFICINA_MAG / OFICINA_ALAN) antes que las alas grandes
@@ -229,24 +297,25 @@ window.oficina2DEngine = (() => {
 
         // Floor background + subtle blueprint grid
         ctx.fillStyle = "#0B1120";
-        ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+        ctx.fillRect(0, 0, WORLD_W, worldH);
 
         ctx.strokeStyle = "rgba(148, 163, 184, 0.06)";
         ctx.lineWidth = 1;
         for (let gx = 0; gx < WORLD_W; gx += 32) {
-            ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, WORLD_H); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, worldH); ctx.stroke();
         }
-        for (let gy = 0; gy < WORLD_H; gy += 32) {
+        for (let gy = 0; gy < worldH; gy += 32) {
             ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(WORLD_W, gy); ctx.stroke();
         }
 
         // Central corridors carpet
         ctx.fillStyle = "rgba(30, 41, 59, 0.55)";
-        ctx.fillRect(312, 140, 72, 465);
-        ctx.fillRect(720, 140, 68, 465);
+        ctx.fillRect(312, 140, 72, worldH - 160);
+        ctx.fillRect(720, 140, 68, worldH - 160);
 
         // Draw Rooms & Furniture
         ZONES.forEach(z => { if (!z.oficina || oficinaVisible(z.oficina)) drawZone(z); });
+        dynamicZones.forEach(z => { if (!z.oficina || oficinaVisible(z.oficina)) drawZone(z); });
         drawFurniture();
         BOSSES.filter(b => oficinaVisible(b.oficina)).forEach(drawBoss);
 
@@ -304,23 +373,30 @@ window.oficina2DEngine = (() => {
     }
 
     function drawFurniture() {
-        // Desks in the 6 cubicles
+        // Desks in the cubicles + Incubadora + Dynamic Departments
         const desks = [
             { x: 115, y: 192, c: "#10B981" },
             { x: 115, y: 342, c: "#3B82F6" },
             { x: 115, y: 492, c: "#EC4899" },
-            { x: 495, y: 192, c: "#F59E0B" },
+            { x: 462, y: 66, c: "#0EA5E9", w: 72 },
+            { x: 566, y: 66, c: "#EC4899", w: 72, mobile: true },
             { x: 870, y: 192, c: "#8B5CF6" },
-            { x: 870, y: 342, c: "#EF4444" }
+            { x: 870, y: 342, c: "#EF4444" },
+            ...dynamicDesks.filter(d => !d.oficina || oficinaVisible(d.oficina))
         ];
         desks.forEach(d => {
+            const dw = d.w || 110;
             ctx.fillStyle = "#334155";
-            roundRect(ctx, d.x, d.y, 110, 26, 5);
+            roundRect(ctx, d.x, d.y, dw, 26, 5);
             ctx.fill();
             // Dual glowing monitors
             ctx.fillStyle = d.c;
-            ctx.fillRect(d.x + 18, d.y + 4, 30, 8);
-            ctx.fillRect(d.x + 58, d.y + 4, 30, 8);
+            ctx.fillRect(d.x + 12, d.y + 4, Math.floor((dw - 30) / 2), 8);
+            ctx.fillRect(d.x + 18 + Math.floor((dw - 30) / 2), d.y + 4, Math.floor((dw - 30) / 2), 8);
+            if (d.mobile) {
+                ctx.fillStyle = "#F472B6";
+                ctx.fillRect(d.x + dw - 10, d.y + 13, 6, 10);
+            }
         });
 
         // War Room Oval Conference Table

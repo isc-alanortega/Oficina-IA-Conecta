@@ -119,5 +119,45 @@ namespace OficinaIA.PWA.Modules.OficinaModulo.Utiles
 
             return _validaServicio.ValidadionServicio(resp, onSuccess: _ => { });
         }
+
+        public async Task<(SeverityMessage Msg, OfiaSesionIncubacion? Sesion)> PostIniciarIncubacionAsync(DtoIniciarIncubacion dto)
+        {
+            OfiaSesionIncubacion? sesion = null;
+            var resp = await _httpService.Post<DtoIniciarIncubacion, Response<OfiaSesionIncubacion>>(
+                "api/Oficina/PostIniciarIncubacion", dto);
+
+            var msg = _validaServicio.ValidadionServicio(resp, onSuccess: data => sesion = data);
+            return (msg, sesion);
+        }
+
+        public async Task<(SeverityMessage Msg, OfiaSesionIncubacion? Sesion)> PostResponderIncubacionAsync(DtoResponderIncubacion dto)
+        {
+            OfiaSesionIncubacion? sesion = null;
+            var resp = await _httpService.Post<DtoResponderIncubacion, Response<OfiaSesionIncubacion>>(
+                "api/Oficina/PostResponderIncubacion", dto);
+
+            var msg = _validaServicio.ValidadionServicio(resp, onSuccess: data => sesion = data);
+            return (msg, sesion);
+        }
+
+        public async Task<(SeverityMessage Msg, OfiaSesionIncubacion? Sesion)> PostActualizarActaIncubacionAsync(DtoActualizarActaIncubacion dto)
+        {
+            OfiaSesionIncubacion? sesion = null;
+            var resp = await _httpService.Post<DtoActualizarActaIncubacion, Response<OfiaSesionIncubacion>>(
+                "api/Oficina/PostActualizarActaIncubacion", dto);
+
+            var msg = _validaServicio.ValidadionServicio(resp, onSuccess: data => sesion = data);
+            return (msg, sesion);
+        }
+
+        public async Task<(SeverityMessage Msg, OfiaDepartamentoProyecto? Departamento)> PostFundarProyectoIncubadoAsync(DtoFundarProyectoIncubado dto)
+        {
+            OfiaDepartamentoProyecto? depto = null;
+            var resp = await _httpService.Post<DtoFundarProyectoIncubado, Response<OfiaDepartamentoProyecto>>(
+                "api/Oficina/PostFundarProyectoIncubado", dto);
+
+            var msg = _validaServicio.ValidadionServicio(resp, onSuccess: data => depto = data);
+            return (msg, depto);
+        }
     }
 }

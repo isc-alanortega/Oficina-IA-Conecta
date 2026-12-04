@@ -144,4 +144,30 @@ namespace OficinaIA.Share.DtoModels.OficinaModulo
         public string vchTokenPlano { get; set; } = string.Empty;
         public List<OficinaIA.Share.Objects.OficinaModulo.OfiaAdjuntoInput> Adjuntos { get; set; } = new();
     }
+
+    public class DtoIniciarIncubacion
+    {
+        public int iIdOficinaSolicitante { get; set; } = 1;
+        public string nvchIdeaInicial { get; set; } = string.Empty;
+        public List<OficinaIA.Share.Objects.OficinaModulo.OfiaAdjuntoInput> Adjuntos { get; set; } = new();
+    }
+
+    public class DtoResponderIncubacion
+    {
+        public int iIdSesion { get; set; }
+        public string nvchRespuesta { get; set; } = string.Empty;
+        public List<OficinaIA.Share.Objects.OficinaModulo.OfiaAdjuntoInput> Adjuntos { get; set; } = new();
+    }
+
+    public class DtoActualizarActaIncubacion
+    {
+        public int iIdSesion { get; set; }
+        public OficinaIA.Share.Objects.OficinaModulo.OfiaActaProyecto Acta { get; set; } = new();
+    }
+
+    public class DtoFundarProyectoIncubado
+    {
+        public int iIdSesion { get; set; }
+        public OficinaIA.Share.Objects.OficinaModulo.OfiaActaProyecto? ActaFinalOverride { get; set; }
+    }
 }

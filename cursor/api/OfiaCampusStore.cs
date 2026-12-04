@@ -107,7 +107,9 @@ namespace OficinaIA.API.Services
                     iCarpetasPendientesPatron = pendientes,
                     iTrabajosEnEjecucion = propuestas.Count(p => p.vchEstatus is "APROBADO_EN_COLA" or "PROGRAMANDO_WORKTREE" or "VALIDANDO_QA" or "CORRIGIENDO_ERRORES"),
                     iTrabajosCompletados = propuestas.Count(p => p.vchEstatus is "COMPLETADO" or "COMPILADO_LISTO" or "APLICADO_MERGE"),
-                    iAgentesEnVideojuegos = agentes.Count(a => a.vchZonaActual == "SALA_VIDEOJUEGOS")
+                    iAgentesEnVideojuegos = agentes.Count(a => a.vchZonaActual == "SALA_VIDEOJUEGOS"),
+                    Departamentos = OfiaIncubadoraService.ObtenerDepartamentos(_config),
+                    SesionesIncubacion = OfiaIncubadoraService.ObtenerSesiones(_config)
                 };
             }
         }
@@ -390,6 +392,93 @@ namespace OficinaIA.API.Services
             Ag(2, "agente-estratega-ia", "Estratega IA", "Estratega", "#F59E0B", "Estratega", @"C:\AgenteConecta\Metodologia", "", false, 360, 460, "Raíz C:\\AgenteConecta.");
             Ag(2, "agente-qa-e2e", "Inspector QA", "QA", "#EF4444", "QA", @"C:\AgenteConecta\E2E", "", false, 150, 590, "E2E (e2e y e2e-admin).");
             Ag(2, "agente-plantilla", "Ing. Plantilla", "Plantilla", "#14B8A6", "Plantilla", @"C:\AgenteConecta\Metodologia\TemplatePWA", "", false, 310, 590, "Metodologia\\TemplatePWA.");
+            AsegurarAgentesIncubadoraYDepartamentosEnMemoria();
+        }
+
+        private void AsegurarAgentesIncubadoraYDepartamentosEnMemoria()
+        {
+            foreach (var ofi in new[] { 1, 2 })
+            {
+                if (!_agentes.Any(a => a.iIdOficina == ofi && a.vchCodigoAgente == "agente-incubadora"))
+                {
+                    _agentes.Add(new OfiaAgenteEstado
+                    {
+                        iIdAgente = 90 + ofi,
+                        iIdOficina = ofi,
+                        vchCodigoAgente = "agente-incubadora",
+                        nvchNombreMostrar = "Arq. Incubadora Back",
+                        nvchRolCorto = "Fundador Back",
+                        vchColorAvatar = "#0EA5E9",
+                        nvchProyectoObjetivo = "Incubadora Backend & PWA",
+                        nvchRutaRepositorio = ofi == 1 ? @"D:\Proyectos\PlantillaPWA" : @"C:\AgenteConecta\Metodologia\TemplatePWA",
+                        vchZonaActual = "ZONA_INCUBADORA",
+                        iCubiculoX = 498,
+                        iCubiculoY = 82,
+                        iPosX = 498,
+                        iPosY = 82,
+                        vchEstadoAnimacion = "TYPING",
+                        nvchPensamientoActual = "Listo en la Incubadora para entrevistarte y fundar nuevos proyectos Backend + Admin PWA.",
+                        bAutonomoActivo = false,
+                        iMotivacion = 100
+                    });
+                }
+
+                if (!_agentes.Any(a => a.iIdOficina == ofi && a.vchCodigoAgente == "agente-frontend-maui"))
+                {
+                    _agentes.Add(new OfiaAgenteEstado
+                    {
+                        iIdAgente = 92 + ofi,
+                        iIdOficina = ofi,
+                        vchCodigoAgente = "agente-frontend-maui",
+                        nvchNombreMostrar = "Arq. Frontend & MAUI",
+                        nvchRolCorto = "SharedUI · MAUI",
+                        vchColorAvatar = "#EC4899",
+                        nvchProyectoObjetivo = "SharedUI + Web + MAUI",
+                        nvchRutaRepositorio = ofi == 1 ? @"D:\Proyectos\SANTIAGOIA" : @"C:\AgenteConecta\Conecta\SantiagoConectaIA",
+                        vchZonaActual = "ZONA_INCUBADORA",
+                        iCubiculoX = 602,
+                        iCubiculoY = 82,
+                        iPosX = 602,
+                        iPosY = 82,
+                        vchEstadoAnimacion = "TYPING",
+                        nvchPensamientoActual = "Especialista SharedUI + Web + App Móvil MAUI (1 cambio = Web + Móvil lista).",
+                        bAutonomoActivo = false,
+                        iMotivacion = 100
+                    });
+                }
+            }
+
+            foreach (var dep in OfiaIncubadoraService.ObtenerDepartamentos(_config))
+            {
+                foreach (var agDep in OfiaIncubadoraService.ConstruirAgentesDepartamento(dep, dep.iIdOficinaSede))
+                {
+                    var existente = _agentes.FirstOrDefault(a => a.iIdOficina == agDep.iIdOficina && string.Equals(a.vchCodigoAgente, agDep.vchCodigoAgente, StringComparison.OrdinalIgnoreCase));
+                    if (existente == null)
+                    {
+                        _agentes.Add(agDep);
+                    }
+                    else
+                    {
+                        existente.iCubiculoX = agDep.iCubiculoX;
+                        existente.iCubiculoY = agDep.iCubiculoY;
+                        if (existente.vchZonaActual == "SALA_VIDEOJUEGOS" || string.IsNullOrWhiteSpace(existente.vchZonaActual))
+                            existente.vchZonaActual = dep.vchCodigoZona;
+                    }
+                }
+            }
+        }
+
+        public void InyectarAgentesDepartamento(IEnumerable<OfiaAgenteEstado> nuevos)
+        {
+            lock (_gate)
+            {
+                foreach (var ag in nuevos)
+                {
+                    _agentes.RemoveAll(a => a.iIdOficina == ag.iIdOficina && string.Equals(a.vchCodigoAgente, ag.vchCodigoAgente, StringComparison.OrdinalIgnoreCase));
+                    _agentes.Add(ag);
+                }
+                _huellaSql = null;
+            }
         }
 
         public async Task AutodetectarRutasMagdalenoSiAplicaAsync(int oficinaLocal)
@@ -451,6 +540,7 @@ namespace OficinaIA.API.Services
                     _correos.AddRange(carga.Correos);
                     _agentes.Clear();
                     _agentes.AddRange(carga.Agentes);
+                    AsegurarAgentesIncubadoraYDepartamentosEnMemoria();
                     _propuestas.Clear();
                     _propuestas.AddRange(carga.Propuestas);
                     _eventos.Clear();

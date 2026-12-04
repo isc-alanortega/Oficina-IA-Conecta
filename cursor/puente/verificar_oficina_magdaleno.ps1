@@ -1,4 +1,4 @@
-﻿# Diagnóstico e Instalación Guiada — Oficina 2 (Magdaleno · C:\AgenteConecta · Cursor CLI)
+# Diagnóstico e Instalación Guiada — Oficina 2 (Magdaleno · C:\AgenteConecta · Cursor CLI)
 # Uso en PowerShell desde la PC de Magdaleno:
 #   powershell -ExecutionPolicy Bypass -File .\verificar_oficina_magdaleno.ps1
 

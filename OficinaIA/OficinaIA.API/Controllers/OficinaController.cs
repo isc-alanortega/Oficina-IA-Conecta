@@ -58,5 +58,35 @@ namespace OficinaIA.API.Controllers
             var result = await _domain.AsignarOrdenDirectaPatronAsync(postModel);
             return result.IsSuccess ? Ok(result) : BadRequest(result);
         }
+
+        [HttpPost("PostIniciarIncubacion")]
+        [RequestSizeLimit(15_728_640)]
+        public async Task<IActionResult> PostIniciarIncubacion([FromBody] DtoIniciarIncubacion postModel)
+        {
+            var result = await _domain.IniciarIncubacionAsync(postModel);
+            return result.IsSuccess ? Ok(result) : BadRequest(result);
+        }
+
+        [HttpPost("PostResponderIncubacion")]
+        [RequestSizeLimit(15_728_640)]
+        public async Task<IActionResult> PostResponderIncubacion([FromBody] DtoResponderIncubacion postModel)
+        {
+            var result = await _domain.ResponderIncubacionAsync(postModel);
+            return result.IsSuccess ? Ok(result) : BadRequest(result);
+        }
+
+        [HttpPost("PostActualizarActaIncubacion")]
+        public async Task<IActionResult> PostActualizarActaIncubacion([FromBody] DtoActualizarActaIncubacion postModel)
+        {
+            var result = await _domain.ActualizarActaIncubacionAsync(postModel);
+            return result.IsSuccess ? Ok(result) : BadRequest(result);
+        }
+
+        [HttpPost("PostFundarProyectoIncubado")]
+        public async Task<IActionResult> PostFundarProyectoIncubado([FromBody] DtoFundarProyectoIncubado postModel)
+        {
+            var result = await _domain.FundarProyectoIncubadoAsync(postModel);
+            return result.IsSuccess ? Ok(result) : BadRequest(result);
+        }
     }
 }

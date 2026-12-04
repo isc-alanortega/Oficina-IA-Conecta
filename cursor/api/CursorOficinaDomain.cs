@@ -354,6 +354,92 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
         public Task<(byte[]? Bytes, string ContentType)> ObtenerArchivoAdjuntoAsync(string folio, string archivo) =>
             OfiaAdjuntoService.LeerArchivoParaHttpAsync(_config, OfiaPcLocal.Id(_config), folio, archivo);
 
+        public async Task<Response<OfiaSesionIncubacion>> IniciarIncubacionAsync(DtoIniciarIncubacion dto)
+        {
+            try
+            {
+                var sesion = await OfiaIncubadoraService.IniciarSesionAsync(
+                    _config,
+                    dto?.iIdOficinaSolicitante > 0 ? dto.iIdOficinaSolicitante : OfiaPcLocal.Id(_config),
+                    dto?.nvchIdeaInicial ?? string.Empty,
+                    dto?.Adjuntos);
+                await EmitirSnapshotTiempoRealAsync();
+                return new Response<OfiaSesionIncubacion> { IsSuccess = true, Data = sesion, Message = "Sesión de incubación iniciada." };
+            }
+            catch (Exception ex)
+            {
+                return Response<OfiaSesionIncubacion>.BadResult(ex.Message, new OfiaSesionIncubacion());
+            }
+        }
+
+        public async Task<Response<OfiaSesionIncubacion>> ResponderIncubacionAsync(DtoResponderIncubacion dto)
+        {
+            try
+            {
+                if (dto == null || dto.iIdSesion <= 0)
+                    return Response<OfiaSesionIncubacion>.BadResult("Sesión inválida.", new OfiaSesionIncubacion());
+
+                var res = await OfiaIncubadoraService.ResponderTurnoAsync(_config, dto.iIdSesion, dto.nvchRespuesta ?? string.Empty, dto.Adjuntos);
+                if (!res.Ok || res.Sesion == null)
+                    return Response<OfiaSesionIncubacion>.BadResult(res.Mensaje, res.Sesion ?? new OfiaSesionIncubacion());
+
+                await EmitirSnapshotTiempoRealAsync();
+                return new Response<OfiaSesionIncubacion> { IsSuccess = true, Data = res.Sesion, Message = res.Mensaje };
+            }
+            catch (Exception ex)
+            {
+                return Response<OfiaSesionIncubacion>.BadResult(ex.Message, new OfiaSesionIncubacion());
+            }
+        }
+
+        public async Task<Response<OfiaSesionIncubacion>> ActualizarActaIncubacionAsync(DtoActualizarActaIncubacion dto)
+        {
+            try
+            {
+                if (dto == null || dto.iIdSesion <= 0 || dto.Acta == null)
+                    return Response<OfiaSesionIncubacion>.BadResult("Datos del Acta inválidos.", new OfiaSesionIncubacion());
+
+                var res = await OfiaIncubadoraService.ActualizarActaManualAsync(_config, dto.iIdSesion, dto.Acta);
+                if (!res.Ok || res.Sesion == null)
+                    return Response<OfiaSesionIncubacion>.BadResult(res.Mensaje, new OfiaSesionIncubacion());
+
+                await EmitirSnapshotTiempoRealAsync();
+                return new Response<OfiaSesionIncubacion> { IsSuccess = true, Data = res.Sesion, Message = res.Mensaje };
+            }
+            catch (Exception ex)
+            {
+                return Response<OfiaSesionIncubacion>.BadResult(ex.Message, new OfiaSesionIncubacion());
+            }
+        }
+
+        public async Task<Response<OfiaDepartamentoProyecto>> FundarProyectoIncubadoAsync(DtoFundarProyectoIncubado dto)
+        {
+            try
+            {
+                if (dto == null || dto.iIdSesion <= 0)
+                    return Response<OfiaDepartamentoProyecto>.BadResult("Sesión de incubación inválida.", new OfiaDepartamentoProyecto());
+
+                var res = await OfiaIncubadoraService.FundarDepartamentoAsync(_config, dto.iIdSesion, dto.ActaFinalOverride);
+                if (!res.Ok || res.Departamento == null)
+                    return Response<OfiaDepartamentoProyecto>.BadResult(res.Mensaje, new OfiaDepartamentoProyecto());
+
+                _campus.InyectarAgentesDepartamento(res.NuevosAgentes);
+                await _campus.RefrescarSiCambioAsync();
+                await EmitirSnapshotTiempoRealAsync();
+
+                return new Response<OfiaDepartamentoProyecto>
+                {
+                    IsSuccess = true,
+                    Data = res.Departamento,
+                    Message = res.Mensaje
+                };
+            }
+            catch (Exception ex)
+            {
+                return Response<OfiaDepartamentoProyecto>.BadResult(ex.Message, new OfiaDepartamentoProyecto());
+            }
+        }
+
         public async Task<Response<OfiaPropuesta>> ReclamarTrabajoBridgeAsync(DtoBridgeLatido dto)
         {
             var oficinaReclamo = dto?.iIdOficina > 0 ? dto.iIdOficina : 2;

@@ -332,6 +332,18 @@ namespace OficinaIA.API.EngramaLevels.Domain.Core
         public Task<(byte[]? Bytes, string ContentType)> ObtenerArchivoAdjuntoAsync(string folio, string archivo) =>
             OficinaIA.API.Services.OfiaAdjuntoService.LeerArchivoParaHttpAsync(_config, OficinaIA.API.Services.OfiaPcLocal.Id(_config), folio, archivo);
 
+        public Task<Response<OfiaSesionIncubacion>> IniciarIncubacionAsync(DtoIniciarIncubacion dto) =>
+            Task.FromResult(Response<OfiaSesionIncubacion>.BadResult("Usa el motor Campus OFIA.", new OfiaSesionIncubacion()));
+
+        public Task<Response<OfiaSesionIncubacion>> ResponderIncubacionAsync(DtoResponderIncubacion dto) =>
+            Task.FromResult(Response<OfiaSesionIncubacion>.BadResult("Usa el motor Campus OFIA.", new OfiaSesionIncubacion()));
+
+        public Task<Response<OfiaSesionIncubacion>> ActualizarActaIncubacionAsync(DtoActualizarActaIncubacion dto) =>
+            Task.FromResult(Response<OfiaSesionIncubacion>.BadResult("Usa el motor Campus OFIA.", new OfiaSesionIncubacion()));
+
+        public Task<Response<OfiaDepartamentoProyecto>> FundarProyectoIncubadoAsync(DtoFundarProyectoIncubado dto) =>
+            Task.FromResult(Response<OfiaDepartamentoProyecto>.BadResult("Usa el motor Campus OFIA.", new OfiaDepartamentoProyecto()));
+
         public async Task EmitirSnapshotTiempoRealAsync()
         {
             var snap = await ConstruirSnapshotInternoAsync(30);

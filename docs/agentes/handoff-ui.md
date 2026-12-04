@@ -1,8 +1,8 @@
 # Handoff UI — Conecta Software Oficina (`ui-lista`)
 
 - **Estado:** `ui-lista`
-- **Fecha (`America/Mexico_City`):** `2026-12-01`
-- **Actualización:** Refactorización integral **Apple iPhone / iOS 18 Glassmorphism** con **cero emojis en toda la plataforma**, soporte Dual-Office (`Antigravity CLI` en Oficina Alan + `Cursor CLI` en Oficina Magdaleno) y nuevo **Sistema de Refinamiento Iterativo y Versionado de Planes Maestros (`v1` -> `v2` -> `v3`)**.
+- **Fecha (`America/Mexico_City`):** `2026-12-02`
+- **Actualización:** Refactorización integral **Apple iPhone / iOS 18 Glassmorphism** con **cero emojis en toda la plataforma**, soporte Dual-Office (`Antigravity CLI` en Oficina Alan + `Cursor CLI` en Oficina Magdaleno), **Refinamiento Versionado de Planes (`v1` -> `v2` -> `v3`)**, **Consultas Multimodales con Imágenes** y nuevo **Departamento de Creación de Proyectos desde Cero (`ZONA_INCUBADORA`) con 2 Agentes y Cuartos Dinámicos 3D/2D**.
 
 ## Pantallas, Componentes y Motores Validados
 
@@ -31,6 +31,16 @@
    - **Pisos de Direcciones sin Z-fighting ni rebordes rotos**: Partición disjunta en planta entre `OFICINA_MAG` / `ALA_MAG` y `OFICINA_ALAN` / `ALA_ALAN`, cotas `Y` escalonadas sin caras coplanares y muros retranqueados al ras exacto de la losa.
    - **Selección de Carpeta y Casos en Oficina de Magdaleno y Alan**: Porta-expedientes ejecutivo permanente con carpetas codificadas por estado (`Por aprobar`, `Con atención`, `En curso`), botón flotante `.ofia-folder-btn` aislado de transformaciones de `CSS2DRenderer` y de `OrbitControls`, y sincronización inmediata al conectar SignalR (`OficinaHub.SuscribirOficina`).
 
-3. **Pantallas Secundarias y Notificaciones**:
+3. **Departamento de Creación de Proyectos e Incubadora Dual (`ZONA_INCUBADORA` + `.ios-incubadora-shell`)**:
+   - **Dos Arquitectos Fundadores en `ZONA_INCUBADORA` (`x: 452, y: 12, w: 196, h: 130`)**:
+     1. **`Arq. Incubadora Back` (`agente-incubadora`)**: Especialista en Backend (`.Share`, `.API`, esquema SQL de 4 letras `<XX>IA`) + PWA Administrativa (`.PWA`) clonada determinísticamente desde `PlantillaPWA`.
+     2. **`Arq. Frontend & MAUI` (`agente-frontend-maui`)**: Especialista en la triada multiplataforma `{Proyecto}.SharedUI` + `{Proyecto}.Client` (Blazor WASM) + `{Proyecto}.Mobile` (`.NET MAUI Blazor Hybrid`) inspirada 1:1 en `SANTIAGOIA`, donde **con una sola modificación en `SharedUI` quedan listas tanto la Web como la App Móvil**.
+   - **Estudio Split-View de Incubadora en `Index.razor`**:
+     - **Columna Izquierda**: Entrevista interactiva paso a paso (6 etapas) con píldoras de respuesta rápida (`.ios-incub-chip`), texto libre y soporte de bocetos/capturas con `Ctrl+V` (`slot="INCUBADORA"`).
+     - **Columna Derecha**: **Acta Constitutiva Editable en Vivo** (nombre `PascalCase`, esquema SQL, propósito, switch de Triada `SharedUI + Web + MAUI`, sede Alan/Magdaleno, paleta de color, tenancy, roles, módulos MVP y bitácora de decisiones) + botón **`Fundar Proyecto y Construir Departamento`**.
+   - **Construcción Dinámica de Cuartos y Suites Dobles en 3D y 2D (`rebuildDynamicDepartments`)**:
+     - Al fundar un proyecto, `OfiaIncubadoraService` clona `PlantillaPWA` (+ triada `SharedUI/Client/Mobile`), crea Git + worktrees permanentes (`agente-<slug>` y `agente-<slug>-front`), verifica `dotnet build` con `0 errores`, genera el `.sql` fundacional en `scripts-sql-pendientes`, registra los nuevos agentes en `registro-proyectos.json` (`sync_cursor.py`) y expande proceduralmente la losa del edificio en el **Bulevar Sur (`Y >= 644`)**, creando el nuevo cuarto 3D/2D (con 1 o 2 escritorios y dock 3D de Smartphone MAUI) y volando la cámara automáticamente hacia el nuevo departamento.
+
+4. **Pantallas Secundarias y Notificaciones**:
    - **Autorización por Enlace (`/aprobacion-patron/{Token}`)**: Interfaz Glassmorphism limpia libre de emojis.
    - **Guía de Arquitectura (`/guia-engrama-core`), `MainLayout.razor`, `ToolbarSuperior.razor` y `BossSmtpNotificationService.cs`**: Unificados bajo el mismo sistema visual y 100% libres de emojis.

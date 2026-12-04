@@ -19,6 +19,7 @@ const ZONES_DEF = [
     { id: 'ALA_ALAN',         x: 660, y: 206, w: 424, h: 418, title: 'Ala Alan',                 floor: 'ala_morado',  accent: 0x6d28d9, kind: 'ala' },
     { id: 'OFICINA_MAG',      x: 16,  y: 8,   w: 424, h: 196, title: 'Dirección · Magdaleno',    floor: 'wood_vip',    accent: 0x0f766e },
     { id: 'OFICINA_ALAN',     x: 660, y: 8,   w: 424, h: 196, title: 'Dirección · Alan',         floor: 'wood_vip',    accent: 0xb45309 },
+    { id: 'ZONA_INCUBADORA',  x: 452, y: 12,  w: 196, h: 130, title: 'Incubadora de Proyectos',  floor: 'tech_cyber',  accent: 0x0ea5e9 },
     { id: 'SALA_JUNTAS',      x: 452, y: 150, w: 196, h: 320, title: 'Sala Común',               floor: 'sala_clara',  accent: 0x0284c7 },
     { id: 'SALA_VIDEOJUEGOS', x: 446, y: 482, w: 152, h: 142, title: 'Sala Recreativa',          floor: 'arcade_neon', accent: 0xd946ef },
     { id: 'SERVIDORES_SQL',   x: 602, y: 482, w: 50,  h: 142, title: '', floor: 'tech_cyber',  accent: 0x06b6d4, rotulo: false }
@@ -59,7 +60,11 @@ const ESCRITORIOS_AGENTE = {
     '1:agente-conectalanding':  { x: 1030, y: 310 },
     '1:agente-santiagoia':      { x: 760, y: 470 },
     '1:agente-qa-e2e':          { x: 900, y: 470 },
-    '1:agente-estratega-ia':    { x: 1030, y: 470 }
+    '1:agente-estratega-ia':    { x: 1030, y: 470 },
+    '1:agente-incubadora':      { x: 498, y: 92 },
+    '2:agente-incubadora':      { x: 498, y: 92 },
+    '1:agente-frontend-maui':   { x: 602, y: 92 },
+    '2:agente-frontend-maui':   { x: 602, y: 92 }
 };
 const SLOTS_ARCADE = [
     { x: 460, y: 506 }, { x: 496, y: 506 }, { x: 532, y: 506 }, { x: 568, y: 506 },
@@ -83,8 +88,43 @@ const CHARACTER_PROFILES = {
     'agente-santiagoia':      { skin: 0xf3c6a5, hair: 0x27272a, suit: 0x8b5cf6, shirt: 0xf5f3ff, tie: 0x4c1d95, pants: 0x1e1b4b, hairStyle: 'classic',   beard: false, crown: false, glasses: false, headset: false },
     'agente-qa-e2e':          { skin: 0xebbc9a, hair: 0x18181b, suit: 0xef4444, shirt: 0xfef2f2, tie: null,     pants: 0x111827, hairStyle: 'spiky',     beard: false, crown: false, glasses: false, headset: true  },
     'agente-conectacontrol':  { skin: 0xf2c9a6, hair: 0x0f172a, suit: 0x0ea5e9, shirt: 0xf0f9ff, tie: 0x0369a1, pants: 0x1e293b, hairStyle: 'parted',    beard: false, crown: false, glasses: true,  headset: false },
-    'agente-plantilla':       { skin: 0xefc09f, hair: 0x292524, suit: 0x14b8a6, shirt: 0xf0fdfa, tie: 0x0f766e, pants: 0x1f2937, hairStyle: 'stylish',   beard: false, crown: false, glasses: false, headset: false }
+    'agente-plantilla':       { skin: 0xefc09f, hair: 0x292524, suit: 0x14b8a6, shirt: 0xf0fdfa, tie: 0x0f766e, pants: 0x1f2937, hairStyle: 'stylish',   beard: false, crown: false, glasses: false, headset: false },
+    'agente-incubadora':      { skin: 0xf5cba7, hair: 0x0f172a, suit: 0x0284c7, shirt: 0xf0f9ff, tie: 0x0369a1, pants: 0x0f172a, hairStyle: 'parted',    beard: false, crown: false, glasses: true,  headset: false },
+    'agente-frontend-maui':   { skin: 0xfde2c8, hair: 0x451a03, suit: 0xdb2777, shirt: 0xfdf2f8, tie: null,     pants: 0x1e1b4b, hairStyle: 'stylish',   beard: false, crown: false, glasses: false, headset: true  }
 };
+
+function parseHexColor(hexStr, fallback = 0x0ea5e9) {
+    if (!hexStr) return fallback;
+    const clean = String(hexStr).trim().replace(/^#/, '');
+    const parsed = parseInt(clean, 16);
+    return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function resolveCharacterProfile(code, badgeColor) {
+    if (CHARACTER_PROFILES[code]) return CHARACTER_PROFILES[code];
+    const str = String(code || 'agente');
+    let h = 0;
+    for (let i = 0; i < str.length; i++) h = ((h << 5) - h + str.charCodeAt(i)) | 0;
+    const absH = Math.abs(h);
+    const skins = [0xf5cba7, 0xedbb99, 0xfde2c8, 0xf3c6a5, 0xe8c4a8];
+    const hairs = [0x0f172a, 0x3f2a1d, 0x451a03, 0x27272a, 0x334155];
+    const styles = ['parted', 'classic', 'stylish', 'spiky'];
+    const isFront = str.endsWith('-front');
+    const suit = parseHexColor(badgeColor, isFront ? 0xec4899 : 0x0ea5e9);
+    return {
+        skin: skins[absH % skins.length],
+        hair: hairs[(absH >> 2) % hairs.length],
+        suit,
+        shirt: 0xf8fafc,
+        tie: isFront ? null : 0x1e293b,
+        pants: 0x0f172a,
+        hairStyle: isFront ? 'stylish' : styles[absH % styles.length],
+        beard: !isFront && (absH % 3 === 0),
+        crown: false,
+        glasses: !isFront && (absH % 2 === 0),
+        headset: isFront
+    };
+}
 
 let container = null;
 let scene = null;
@@ -99,6 +139,14 @@ let clock = new THREE.Clock();
 
 let interactiveRoots = [];
 let walkableFloorMesh = null;
+let foundationMesh = null;
+let grassIslandMesh = null;
+let wallWestMesh = null;
+let dynamicDeptGroup = null;
+let dynamicSignature = '';
+let dynamicZoneMap = {};
+let maxBossZ = 12.2;
+let holoBlueprints = [];
 let agentRigs = {};
 let bossRig = null;
 let bossMag = null;
@@ -317,14 +365,17 @@ function buildVibrantGameWorld() {
     bossDesks = [];
     sqlLedMeshes = [];
     arcadeScreenMats = [];
+    holoBlueprints = [];
+    dynamicSignature = '';
+    dynamicZoneMap = {};
 
     // 1. Parque Exterior Verde Estilo Juego Tycoon (Césped + Arbolitos Alegres + Vereda)
     const grassGeo = new THREE.CylinderGeometry(58, 60, 0.9, 48);
     const grassMat = new THREE.MeshStandardMaterial({ color: dayBrightMode ? 0x4ade80 : 0x14532d, roughness: 0.85 });
-    const grassIsland = new THREE.Mesh(grassGeo, grassMat);
-    grassIsland.position.set(0, -1.15, 0);
-    grassIsland.receiveShadow = true;
-    scene.add(grassIsland);
+    grassIslandMesh = new THREE.Mesh(grassGeo, grassMat);
+    grassIslandMesh.position.set(0, -1.15, 0);
+    grassIslandMesh.receiveShadow = true;
+    scene.add(grassIslandMesh);
 
     // Árboles estilizados alrededor del campus
     [
@@ -334,14 +385,14 @@ function buildVibrantGameWorld() {
     ].forEach(([tx, tz], i) => buildStylizedTree(tx, tz, 0.9 + (i % 3) * 0.2));
 
     // Losa arquitectónica del edificio
-    const foundation = new THREE.Mesh(
+    foundationMesh = new THREE.Mesh(
         new THREE.BoxGeometry(47.8, 0.9, 28.4),
         new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 })
     );
-    foundation.position.set(0, -0.54, 0);
-    foundation.receiveShadow = true;
-    foundation.castShadow = true;
-    scene.add(foundation);
+    foundationMesh.position.set(0, -0.54, 0);
+    foundationMesh.receiveShadow = true;
+    foundationMesh.castShadow = true;
+    scene.add(foundationMesh);
 
     // Piso caminable general con cara superior en y = -0.018 (1.8 cm debajo de las salas para cero Z-fighting)
     walkableFloorMesh = new THREE.Mesh(
@@ -380,10 +431,10 @@ function buildVibrantGameWorld() {
     wallNorth.castShadow = true; wallNorth.receiveShadow = true;
     scene.add(wallNorth);
 
-    const wallWest = new THREE.Mesh(new THREE.BoxGeometry(0.36, 3.5, 27.6), extWallMat);
-    wallWest.position.set(-23.4, 1.75, 0);
-    wallWest.castShadow = true; wallWest.receiveShadow = true;
-    scene.add(wallWest);
+    wallWestMesh = new THREE.Mesh(new THREE.BoxGeometry(0.36, 3.5, 27.6), extWallMat);
+    wallWestMesh.position.set(-23.4, 1.75, 0);
+    wallWestMesh.castShadow = true; wallWestMesh.receiveShadow = true;
+    scene.add(wallWestMesh);
 
     [-16.5, -9.2, 9.2, 16.5].forEach(wx => addWindowPanel(wx, 1.9, -13.38, 5.4, 1.95, 0, winGlassMat, frameMat));
     [-8.0, -1.5, 5.5].forEach(wz => addWindowPanel(-23.18, 1.9, wz, 4.6, 1.95, Math.PI / 2, winGlassMat, frameMat));
@@ -452,6 +503,7 @@ function buildVibrantGameWorld() {
 
     buildBossOfficeSuite(ZONES_DEF.find(z => z.id === 'OFICINA_MAG'), 0x0f766e, 0xfbbf24);
     buildBossOfficeSuite(ZONES_DEF.find(z => z.id === 'OFICINA_ALAN'), 0xb45309, 0xf59e0b);
+    buildIncubadoraHub();
 
     [
         { x2d: 100, y2d: 310, accent: 0x10b981 },
@@ -473,6 +525,9 @@ function buildVibrantGameWorld() {
     buildWarRoom(to3DX(550), to3DZ(310));
     buildArcadeGameRoom(to3DX(522), to3DZ(554));
     buildSqlServerRoom(to3DX(627), to3DZ(554));
+
+    dynamicDeptGroup = new THREE.Group();
+    scene.add(dynamicDeptGroup);
 
     [
         [-21.8, -12.2], [-21.8, -0.5], [-21.8, 12.0],
@@ -798,7 +853,7 @@ function spawnPatron(code, nombre, startX, startZ, badge) {
     return rig;
 }
 
-function buildModernWorkstation(cx, cz, accentHex) {
+function buildModernWorkstation(cx, cz, accentHex, parent = null, withMobileProp = false, deskWidth = 3.4) {
     const g = new THREE.Group();
     const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
     const legMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.6, roughness: 0.3 });
@@ -811,45 +866,277 @@ function buildModernWorkstation(cx, cz, accentHex) {
     });
 
     const deskZ = cz - 0.88;
-    const top = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.11, 1.38), whiteMat);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(deskWidth, 0.11, 1.38), whiteMat);
     top.position.set(cx, 0.98, deskZ);
     top.castShadow = true; top.receiveShadow = true;
     g.add(top);
 
-    [-1.52, 1.52].forEach(dx => {
+    const legOffset = Math.max(0.95, deskWidth / 2 - 0.18);
+    [-legOffset, legOffset].forEach(dx => {
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.96, 1.22), legMat);
         leg.position.set(cx + dx, 0.48, deskZ);
         leg.castShadow = true;
         g.add(leg);
     });
 
-    [-0.6, 0.54].forEach((mx, idx) => {
+    [-0.56, 0.50].forEach((mx, idx) => {
         const monGroup = new THREE.Group();
-        const bezel = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.66, 0.05), darkMat);
-        const lcd = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.58), screenMat);
+        const bezel = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.64, 0.05), darkMat);
+        const lcd = new THREE.Mesh(new THREE.PlaneGeometry(0.94, 0.56), screenMat);
         lcd.position.z = 0.03;
         const stand = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.32, 0.08), legMat);
-        stand.position.set(0, -0.36, -0.03);
+        stand.position.set(0, -0.35, -0.03);
         monGroup.add(bezel, lcd, stand);
-        monGroup.position.set(cx + mx, 1.46, deskZ - 0.25);
+        monGroup.position.set(cx + mx, 1.45, deskZ - 0.25);
         monGroup.rotation.y = idx === 0 ? 0.18 : -0.18;
         bezel.castShadow = true;
         g.add(monGroup);
     });
 
-    const kb = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.03, 0.25), darkMat);
+    const kb = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.03, 0.24), darkMat);
     kb.position.set(cx - 0.05, 1.05, deskZ + 0.28);
     g.add(kb);
 
-    const mug = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.085, 0.075, 0.19, 12),
-        new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.25 })
-    );
-    mug.position.set(cx + 1.2, 1.13, deskZ + 0.25);
-    g.add(mug);
+    if (withMobileProp) {
+        // Dock vertical de Smartphone + Tablet .NET MAUI (SharedUI: 1 cambio = Web + Móvil)
+        const dock = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.20), legMat);
+        dock.position.set(cx + Math.min(1.12, deskWidth / 2 - 0.32), 1.06, deskZ + 0.18);
+        g.add(dock);
+
+        const phoneBezel = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.44, 0.03), darkMat);
+        phoneBezel.position.set(dock.position.x, 1.28, dock.position.z - 0.02);
+        phoneBezel.rotation.x = -0.22;
+        phoneBezel.rotation.y = -0.28;
+        g.add(phoneBezel);
+
+        const phoneScreen = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.18, 0.38),
+            new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xec4899, emissiveIntensity: 0.55 })
+        );
+        phoneScreen.position.set(dock.position.x - 0.006, 1.28, dock.position.z + 0.002);
+        phoneScreen.rotation.copy(phoneBezel.rotation);
+        g.add(phoneScreen);
+    } else {
+        const mug = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.085, 0.075, 0.19, 12),
+            new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.25 })
+        );
+        mug.position.set(cx + Math.min(1.15, deskWidth / 2 - 0.3), 1.13, deskZ + 0.25);
+        g.add(mug);
+    }
 
     buildOfficeChair(g, cx, cz, accentHex, false);
+    (parent || scene).add(g);
+    return g;
+}
+
+function buildIncubadoraHub() {
+    const g = new THREE.Group();
+    g.userData = { type: 'INCUBADORA_HUB', zoneId: 'ZONA_INCUBADORA' };
+
+    // Estación Izquierda: Arq. Incubadora Back (.Share + .API + .PWA Admin)
+    buildModernWorkstation(to3DX(498), to3DZ(92), 0x0ea5e9, g, false, 2.85);
+    // Estación Derecha: Arq. Frontend & MAUI (.SharedUI + .Client + .Mobile MAUI)
+    buildModernWorkstation(to3DX(602), to3DZ(92), 0xec4899, g, true, 2.85);
+
+    // Pedestal Holográfico Central de Planos y Fundación de Departamentos
+    const hx = to3DX(550);
+    const hz = to3DZ(48);
+    const ped = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.56, 0.72, 0.92, 20),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.65, roughness: 0.28 })
+    );
+    ped.position.set(hx, 0.46, hz);
+    ped.castShadow = true;
+    g.add(ped);
+
+    const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.58, 0.04, 10, 28),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.85 })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(hx, 0.94, hz);
+    g.add(ring);
+
+    const holoCube = new THREE.Mesh(
+        new THREE.BoxGeometry(0.58, 0.58, 0.58),
+        new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0x0ea5e9,
+            emissiveIntensity: 0.75,
+            wireframe: true
+        })
+    );
+    holoCube.position.set(hx, 1.46, hz);
+    g.add(holoCube);
+    holoBlueprints.push(holoCube);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'ofia-folder-anchor';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ofia-folder-btn';
+    btn.style.borderColor = '#38bdf8';
+    btn.textContent = 'Fundar Proyecto';
+    const openStudio = (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        focusZone('ZONA_INCUBADORA');
+        if (dotNetRef) dotNetRef.invokeMethodAsync('OnIncubadoraClickedFromCanvas');
+    };
+    btn.addEventListener('pointerdown', ev => ev.stopPropagation());
+    btn.addEventListener('pointerup', ev => ev.stopPropagation());
+    btn.addEventListener('click', openStudio);
+    wrap.appendChild(btn);
+
+    const badge = new CSS2DObject(wrap);
+    badge.position.set(hx, 2.08, hz);
+    g.add(badge);
+
     scene.add(g);
+    interactiveRoots.push(g);
+}
+
+function rebuildDynamicDepartments(deptos) {
+    if (!scene || !dynamicDeptGroup) return;
+    const list = Array.isArray(deptos) ? deptos : [];
+    const sig = list.map(d =>
+        `${d.vchCodigoZona || d.VchCodigoZona}:${d.iRoomX ?? d.IRoomX}:${d.iRoomY ?? d.IRoomY}:${d.iRoomW ?? d.IRoomW}:${d.iRoomH ?? d.IRoomH}:${d.bIncluyeFrontendMaui ?? d.BIncluyeFrontendMaui}`
+    ).join('|');
+    if (sig === dynamicSignature) return;
+    dynamicSignature = sig;
+
+    while (dynamicDeptGroup.children.length > 0) {
+        const child = dynamicDeptGroup.children[0];
+        const idx = interactiveRoots.indexOf(child);
+        if (idx >= 0) interactiveRoots.splice(idx, 1);
+        dynamicDeptGroup.remove(child);
+    }
+    dynamicZoneMap = {};
+
+    let maxBottom2D = 624;
+    list.forEach(d => {
+        const ry = d.iRoomY ?? d.IRoomY ?? 644;
+        const rh = d.iRoomH ?? d.IRoomH ?? 178;
+        if (ry + rh > maxBottom2D) maxBottom2D = ry + rh;
+    });
+
+    const extra2D = maxBottom2D > 624 ? (maxBottom2D - 624 + 32) : 0;
+    const extraZ3D = extra2D * SCALE;
+
+    if (foundationMesh) {
+        foundationMesh.scale.z = (28.4 + extraZ3D) / 28.4;
+        foundationMesh.position.z = extraZ3D / 2;
+    }
+    if (walkableFloorMesh) {
+        walkableFloorMesh.scale.z = (27.4 + extraZ3D) / 27.4;
+        walkableFloorMesh.position.z = extraZ3D / 2;
+    }
+    if (wallWestMesh) {
+        wallWestMesh.scale.z = (27.6 + extraZ3D) / 27.6;
+        wallWestMesh.position.z = extraZ3D / 2;
+    }
+    if (grassIslandMesh) {
+        grassIslandMesh.scale.set(1 + extraZ3D * 0.012, 1, 1 + extraZ3D * 0.025);
+        grassIslandMesh.position.z = extraZ3D * 0.45;
+    }
+    maxBossZ = 12.2 + extraZ3D;
+    if (sunLight) {
+        sunLight.shadow.camera.bottom = -20 - extraZ3D;
+        sunLight.shadow.camera.updateProjectionMatrix();
+    }
+    if (controls) {
+        controls.maxDistance = Math.max(120, 120 + extraZ3D * 1.6);
+    }
+
+    const glassPartMat = new THREE.MeshPhysicalMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.36,
+        roughness: 0.08
+    });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.4, roughness: 0.35 });
+
+    list.forEach(d => {
+        const zoneId = d.vchCodigoZona || d.VchCodigoZona || 'DEPTO_NUEVO';
+        const rx = d.iRoomX ?? d.IRoomX ?? 660;
+        const ry = d.iRoomY ?? d.IRoomY ?? 644;
+        const rw = d.iRoomW ?? d.IRoomW ?? 424;
+        const rh = d.iRoomH ?? d.IRoomH ?? 178;
+        const sede = d.iIdOficinaSede ?? d.IIdOficinaSede ?? 1;
+        const dual = !!(d.bIncluyeFrontendMaui ?? d.BIncluyeFrontendMaui);
+        const colorStr = d.vchColorHex || d.VchColorHex || '#0EA5E9';
+        const accentHex = parseHexColor(colorStr, 0x0ea5e9);
+        const title = d.nvchNombreDepartamento || d.NvchNombreDepartamento || zoneId;
+
+        const deskBX = d.iDeskBackX ?? d.IDeskBackX ?? (rx + 98);
+        const deskBY = d.iDeskBackY ?? d.IDeskBackY ?? (ry + 96);
+        const deskFX = d.iDeskFrontX ?? d.IDeskFrontX ?? (rx + rw - 98);
+        const deskFY = d.iDeskFrontY ?? d.IDeskFrontY ?? (ry + 96);
+        const codBack = d.vchCodigoAgenteBack || d.VchCodigoAgenteBack || '';
+        const codFront = d.vchCodigoAgenteFront || d.VchCodigoAgenteFront || '';
+
+        if (codBack) {
+            ESCRITORIOS_AGENTE[`${sede}:${codBack}`] = { x: deskBX, y: deskBY };
+            ESCRITORIOS_AGENTE[`${sede === 1 ? 2 : 1}:${codBack}`] = { x: deskBX, y: deskBY };
+        }
+        if (dual && codFront) {
+            ESCRITORIOS_AGENTE[`${sede}:${codFront}`] = { x: deskFX, y: deskFY };
+            ESCRITORIOS_AGENTE[`${sede === 1 ? 2 : 1}:${codFront}`] = { x: deskFX, y: deskFY };
+        }
+
+        dynamicZoneMap[zoneId] = { x: rx, y: ry, w: rw, h: rh, oficina: sede };
+
+        const cx = to3DX(rx + rw / 2);
+        const cz = to3DZ(ry + rh / 2);
+        const w3 = rw * SCALE;
+        const d3 = rh * SCALE;
+        const floorH = 0.044;
+
+        const roomGroup = new THREE.Group();
+        roomGroup.userData = { type: 'ZONE', zoneId, deptOffice: sede };
+
+        const trim = new THREE.Mesh(
+            new THREE.BoxGeometry(w3 + 0.04, 0.028, d3 + 0.04),
+            new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.22, roughness: 0.35 })
+        );
+        trim.position.set(cx, 0.014, cz);
+        roomGroup.add(trim);
+
+        const rFloor = new THREE.Mesh(
+            new THREE.BoxGeometry(w3, floorH, d3),
+            new THREE.MeshStandardMaterial({ map: makePatternTexture('#0f172a', '#1e293b', 4, '#' + accentHex.toString(16).padStart(6, '0')), roughness: 0.45 })
+        );
+        rFloor.position.set(cx, floorH / 2, cz);
+        rFloor.receiveShadow = true;
+        roomGroup.add(rFloor);
+
+        // Mamparas de cristal con puerta central norte abierta hacia el corredor arterial
+        const wallH = 2.0;
+        const doorW = 3.2;
+        const sideW = Math.max(0.5, (w3 - doorW) / 2);
+        addGlassPartition(roomGroup, cx - (doorW / 2 + sideW / 2), floorH + wallH / 2, cz - d3 / 2, sideW, wallH, 0.08, glassPartMat, frameMat, accentHex);
+        addGlassPartition(roomGroup, cx + (doorW / 2 + sideW / 2), floorH + wallH / 2, cz - d3 / 2, sideW, wallH, 0.08, glassPartMat, frameMat, accentHex);
+        addGlassPartition(roomGroup, cx, floorH + wallH / 2, cz + d3 / 2, w3, wallH, 0.08, glassPartMat, frameMat, accentHex);
+        addGlassPartition(roomGroup, cx - w3 / 2, floorH + wallH / 2, cz, 0.08, wallH, d3, glassPartMat, frameMat, accentHex);
+        addGlassPartition(roomGroup, cx + w3 / 2, floorH + wallH / 2, cz, 0.08, wallH, d3, glassPartMat, frameMat, accentHex);
+
+        const roomTagEl = document.createElement('div');
+        roomTagEl.className = 'ofia-room-tag';
+        roomTagEl.style.borderColor = '#' + accentHex.toString(16).padStart(6, '0');
+        roomTagEl.textContent = title;
+        const roomLabel = new CSS2DObject(roomTagEl);
+        roomLabel.position.set(cx, 2.25, cz - d3 / 2 + 0.35);
+        roomGroup.add(roomLabel);
+
+        buildModernWorkstation(to3DX(deskBX), to3DZ(deskBY), accentHex, roomGroup, false, 3.2);
+        if (dual) {
+            buildModernWorkstation(to3DX(deskFX), to3DZ(deskFY), 0xec4899, roomGroup, true, 3.2);
+        }
+
+        dynamicDeptGroup.add(roomGroup);
+        interactiveRoots.push(roomGroup);
+    });
 }
 
 function buildOfficeChair(parent, x, z, colorHex, facingSouth = false) {
@@ -1055,7 +1342,7 @@ function buildPottedPlant(x, z) {
  * codos y rodillas articulados, calzado detallado y control de videojuego cuando está en Sala Gamer)
  */
 function createRealisticHuman3D({ code, name, thought, badgeColor, isBoss = false, startX = 0, startZ = 0 }) {
-    const p = CHARACTER_PROFILES[code] || CHARACTER_PROFILES['agente-geoconecta'];
+    const p = resolveCharacterProfile(code, badgeColor);
 
     const root = new THREE.Group();
     root.userData = { type: isBoss ? 'BOSS' : 'AGENT', code };
@@ -1348,6 +1635,7 @@ function createRealisticHuman3D({ code, name, thought, badgeColor, isBoss = fals
 
 function updateState(snapshot) {
     if (!snapshot || !scene) return;
+    rebuildDynamicDepartments(snapshot.departamentos || snapshot.Departamentos || []);
     updateBossFolders3D(snapshot);
     ofiaPausa = !!(snapshot.bEnPausa ?? snapshot.BEnPausa);
     const vistaCampo = snapshot.iIdOficinaVista ?? snapshot.IIdOficinaVista;
@@ -1365,8 +1653,10 @@ function updateState(snapshot) {
     };
     scene.traverse(obj => {
         const id = obj.userData && obj.userData.zoneId;
+        const deptOff = obj.userData && obj.userData.deptOffice;
         if (id === 'OFICINA_MAG' || id === 'ALA_MAG') aplicarVisibilidad(obj, campus || vista === 2);
         if (id === 'OFICINA_ALAN' || id === 'ALA_ALAN') aplicarVisibilidad(obj, campus || vista === 1);
+        if (deptOff === 1 || deptOff === 2) aplicarVisibilidad(obj, campus || vista === deptOff);
     });
 
     const pintarPatron = (rig, oficina) => {
@@ -1409,13 +1699,20 @@ function updateState(snapshot) {
         }
         rig.root.userData.code = key;
         rig.arcadeSlotIndex = idx;
-        aplicarVisibilidad(rig.root, campus || vista === oficina);
         rig.home = homeDesk;
         rig.detalle = a.nvchPensamientoActual || '';
         rig.proyecto = a.nvchProyectoObjetivo || '';
         prepararConducta(rig, a, snapshot, list);
         rig.zone = rig.viaje.zona;
         rig.anim = rig.viaje.anim || (rig.viaje.zona === 'SALA_VIDEOJUEGOS' ? 'PLAYING_GAMES' : 'WAITING_APPROVAL');
+
+        // En el Hub compartido de Incubadora evitamos que dos avatares de ambas sedes ocupen la misma silla cuando Campus está activo
+        const esHubIncubadora = (code === 'agente-incubadora' || code === 'agente-frontend-maui') && rig.zone === 'ZONA_INCUBADORA';
+        const visibleAgente = esHubIncubadora
+            ? (campus ? oficina === 1 : vista === oficina)
+            : (campus || vista === oficina);
+        aplicarVisibilidad(rig.root, visibleAgente);
+
         const rol = (a.nvchRolCorto || a.nvchNombreMostrar || code).split(' ')[0];
         const proy = (a.nvchProyectoObjetivo || '').length > 18
             ? (a.nvchProyectoObjetivo || '').slice(0, 16) + '…'
@@ -1465,6 +1762,7 @@ function oficinaTieneEstado(oficina, snapshot, estados) {
 
 function textoGlobo(rig) {
     if (!rig || !rig.viaje) return '';
+    if (rig.viaje.zona === 'ZONA_INCUBADORA') return rig.viaje.nota || 'Incubadora lista para fundar proyectos';
     if (rig.viaje.zona === 'SALA_JUNTAS') return rig.viaje.nota || 'Planeando con Estratega IA';
     if (rig.viaje.zona === 'CUBICULO') return rig.viaje.nota || 'Programando en Worktree';
     if (rig.viaje.zona === 'ZONA_QA') return rig.viaje.nota || 'Validando E2E con Inspector QA';
@@ -1583,6 +1881,21 @@ function prepararConducta(rig, agent, snapshot, list) {
         nota = est === 'EN_REVISION_PATRON'
             ? 'En guardia esperando pruebas de Dirección'
             : (est === 'ENTREGANDO_REPORTE' ? 'Entregando resultado validado' : 'Esperando autorización');
+    } else if (codigo === 'agente-incubadora' || codigo === 'agente-frontend-maui' || agent.vchZonaActual === 'ZONA_INCUBADORA') {
+        id = `incubadora:${oficina}:${codigo}`;
+        zona = 'ZONA_INCUBADORA';
+        anim = 'TYPING';
+        puntos = rutaSuave(aqui, rig.home, []);
+        nota = codigo === 'agente-frontend-maui'
+            ? 'Arquitecto SharedUI + Web + MAUI'
+            : 'Haz clic para fundar un proyecto desde cero';
+    } else if (String(agent.vchZonaActual || '').startsWith('DEPTO_')) {
+        id = `depto:${oficina}:${codigo}:${rig.home.x}:${rig.home.y}`;
+        zona = 'CUBICULO';
+        anim = 'TYPING';
+        const pasilloX = oficina === 2 ? 228 : 872;
+        puntos = rutaSuave(aqui, rig.home, Math.hypot(aqui.x - rig.home.x, aqui.y - rig.home.y) > 40 ? [{ x: pasilloX, y: rig.home.y - 40 }] : []);
+        nota = codigo.endsWith('-front') ? 'Estación SharedUI + MAUI lista' : 'Estación Backend + Admin PWA lista';
     } else {
         const slot = slotArcade(rig, agent);
         const puertaX = oficina === 2 ? 462 : 582;
@@ -1789,7 +2102,7 @@ function handleKeyboardNavigation(dt) {
             // ¡Mover directamente al monito de Alan (El Patrón) con WASD / Flechas!
             const step = 7.5 * dt;
             bossRig.tx = THREE.MathUtils.clamp(bossRig.root.position.x + moveVec.x * step * 2.2, -21.5, 21.5);
-            bossRig.tz = THREE.MathUtils.clamp(bossRig.root.position.z + moveVec.z * step * 2.2, -12.0, 12.2);
+            bossRig.tz = THREE.MathUtils.clamp(bossRig.root.position.z + moveVec.z * step * 2.2, -12.0, maxBossZ);
             bossRig.thoughtEl.textContent = 'Recorriendo el campus';
         } else {
             // Desplazar cámara suavemente por el mapa
@@ -1822,6 +2135,11 @@ function animate() {
     });
     arcadeScreenMats.forEach((mat, i) => {
         mat.emissiveIntensity = 0.45 + Math.sin(elapsed * 8 + i * 2) * 0.22;
+    });
+    holoBlueprints.forEach(cube => {
+        cube.rotation.y = elapsed * 0.85;
+        cube.rotation.x = Math.sin(elapsed * 1.4) * 0.25;
+        cube.position.y = 1.46 + Math.sin(elapsed * 2.4) * 0.06;
     });
     bossDesks.forEach(desk => {
         if (desk.count > 0) desk.folders.position.y = desk.baseY + Math.sin(elapsed * 3.8) * 0.045;
@@ -1897,13 +2215,13 @@ function onPointerUp(e) {
         if (floorHits.length > 0) {
             const pt = floorHits[0].point;
             bossRig.tx = THREE.MathUtils.clamp(pt.x, -21.5, 21.5);
-            bossRig.tz = THREE.MathUtils.clamp(pt.z, -12.0, 12.2);
+            bossRig.tz = THREE.MathUtils.clamp(pt.z, -12.0, maxBossZ);
             bossRig.thoughtEl.textContent = 'Supervisando en piso';
             return;
         }
     }
 
-    // Resolver todos los objetos impactados y priorizar Escritorio/Carpetas > Patrón > Agente > Oficina Ejecutiva > Ala
+    // Resolver todos los objetos impactados y priorizar Escritorio/Carpetas > Incubadora > Patrón > Agente > Oficina Ejecutiva > Ala
     const hits = raycaster.intersectObjects(interactiveRoots, true);
     const resolved = [];
     for (const hit of hits) {
@@ -1911,10 +2229,10 @@ function onPointerUp(e) {
         while (cur && !cur.userData?.type) cur = cur.parent;
         if (!cur || !cur.visible) continue;
         const ud = cur.userData;
-        const prio = ud.type === 'BOSS_DESK' ? 1
+        const prio = (ud.type === 'BOSS_DESK' || ud.type === 'INCUBADORA_HUB') ? 1
             : ud.type === 'BOSS' ? 2
             : ud.type === 'AGENT' ? 3
-            : (ud.type === 'ZONE' && String(ud.zoneId || '').startsWith('OFICINA_')) ? 4
+            : (ud.type === 'ZONE' && (String(ud.zoneId || '').startsWith('OFICINA_') || ud.zoneId === 'ZONA_INCUBADORA')) ? 4
             : 5;
         resolved.push({ ud, prio, dist: hit.distance });
     }
@@ -1922,6 +2240,11 @@ function onPointerUp(e) {
 
     if (resolved.length > 0) {
         const best = resolved[0].ud;
+        if (best.type === 'INCUBADORA_HUB') {
+            focusZone('ZONA_INCUBADORA');
+            if (dotNetRef) dotNetRef.invokeMethodAsync('OnIncubadoraClickedFromCanvas');
+            return;
+        }
         if (best.type === 'BOSS_DESK') {
             focusZone(best.zoneId);
             if (dotNetRef) dotNetRef.invokeMethodAsync('OnOficinaPatronClickedFromCanvas', best.oficinaId);
@@ -1942,6 +2265,10 @@ function onPointerUp(e) {
         }
         if (best.type === 'ZONE') {
             focusZone(best.zoneId);
+            if (best.zoneId === 'ZONA_INCUBADORA' && dotNetRef) {
+                dotNetRef.invokeMethodAsync('OnIncubadoraClickedFromCanvas');
+                return;
+            }
             if (String(best.zoneId || '').startsWith('OFICINA_') && dotNetRef) {
                 dotNetRef.invokeMethodAsync('OnOficinaPatronClickedFromCanvas', best.zoneId === 'OFICINA_ALAN' ? 1 : 2);
             }
@@ -1981,7 +2308,7 @@ function focusZone(zoneId) {
         flyActive = true;
         return;
     }
-    const z = ZONES_DEF.find(item => item.id === zoneId);
+    const z = ZONES_DEF.find(item => item.id === zoneId) || dynamicZoneMap[zoneId];
     if (!z) return;
     const tx = to3DX(z.x + z.w / 2);
     const tz = to3DZ(z.y + z.h / 2);
