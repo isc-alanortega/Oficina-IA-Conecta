@@ -2970,8 +2970,47 @@ StringComparison.OrdinalIgnoreCase));
     private async Task EmpujarEscenaAsync()
     {
         if (!_escenaLista || _vistaPrincipal != "MAPA") return;
-        try { await JS.InvokeVoidAsync($"{EngineName}.updateState", Main.Snapshot); } catch { }
+        try { await JS.InvokeVoidAsync($"{EngineName}.updateState", ConstruirSnapshotLigeroEscena(Main.Snapshot)); } catch { }
     }
+
+    /// <summary>
+    /// Construye un DTO ultraligero (~4 KB en vez de ~800 KB) sin Markdowns gigantes ni historiales de planes
+    /// para evitar cuellos de botella de serialización JSON en Blazor WASM -> WebGL 3D / Canvas 2D.
+    /// </summary>
+    private object ConstruirSnapshotLigeroEscena(OfiaSnapshotOficina snap) => new
+    {
+        iIdOficinaVista = _filtroOficina,
+        bCampus = _filtroOficina == 0,
+        bEnPausa = snap.bEnPausa,
+        oficinas = snap.Oficinas.Select(o => new { o.iIdOficina, o.nvchDueno }),
+        departamentos = snap.Departamentos,
+        agentes = snap.Agentes.Select(a => new
+        {
+            a.iIdAgente,
+            a.iIdOficina,
+            a.vchCodigoAgente,
+            a.nvchNombreMostrar,
+            a.nvchRolCorto,
+            a.vchColorAvatar,
+            a.nvchProyectoObjetivo,
+            a.vchZonaActual,
+            a.iCubiculoX,
+            a.iCubiculoY,
+            a.iPosX,
+            a.iPosY,
+            a.vchEstadoAnimacion,
+            a.nvchPensamientoActual,
+            a.bAutonomoActivo
+        }),
+        propuestas = snap.Propuestas.Select(p => new
+        {
+            p.iIdPropuesta,
+            p.iIdAgenteAutor,
+            p.iIdOficinaAutor,
+            p.iIdOficinaDestino,
+            p.vchEstatus
+        })
+    };
 
     private async Task InicializarMotorVisualConReintentoAsync()
     {
@@ -2979,7 +3018,7 @@ StringComparison.OrdinalIgnoreCase));
         {
             try
             {
-                await JS.InvokeVoidAsync($"{EngineName}.init", ViewportId, _dotNetRef, Main.Snapshot);
+                await JS.InvokeVoidAsync($"{EngineName}.init", ViewportId, _dotNetRef, ConstruirSnapshotLigeroEscena(Main.Snapshot));
                 _escenaLista = true;
                 return;
             }
@@ -3112,7 +3151,7 @@ x.iIdOficina == _agenteSeleccionado.iIdOficina) ?? _agenteSeleccionado;
             }
             if (_escenaLista && _vistaPrincipal == "MAPA")
             {
-                await JS.InvokeVoidAsync($"{EngineName}.updateState", snap);
+                await JS.InvokeVoidAsync($"{EngineName}.updateState", ConstruirSnapshotLigeroEscena(snap));
             }
             await InvokeAsync(StateHasChanged);
         });

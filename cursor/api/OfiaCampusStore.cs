@@ -378,20 +378,32 @@ namespace OficinaIA.API.Services
         {
             _oficinas.Add(Ofi(1, "Oficina de Alan", "Alan", @"D:\Proyectos", "antigravity", null, "PATRON_ALAN"));
             _oficinas.Add(Ofi(2, "Oficina de Magdaleno", "Magdaleno", @"C:\AgenteConecta", "cursor", HashPuenteMagdaleno, "PATRON_MAGDALENO"));
-            Ag(1, "agente-geoconecta", "Ing. GeoConecta", "Geo", "#10B981", "GeoConecta", @"D:\Proyectos\GeoConecta", "GCIA", false, 760, 310, "Ala de Alan. GeoConecta.");
-            Ag(1, "agente-conectanegocios", "Ing. Negocios", "Negocios", "#3B82F6", "ConectaNegocios", @"D:\Proyectos\ConectaNegocios", "CNIA", false, 900, 310, "Ala de Alan. ConectaNegocios.");
-            Ag(1, "agente-conectalanding", "Esp. Landing", "Landing", "#EC4899", "Landing", @"D:\Proyectos\Repo Conecta Negocios Landing", "", false, 1030, 310, "Ala de Alan. Landing.");
-            Ag(1, "agente-santiagoia", "Ing. SantiagoIA", "Santiago", "#8B5CF6", "Santiago", @"D:\Proyectos\SANTIAGOIA", "SCIA", false, 760, 470, "Santiago de la oficina de Alan.");
-            Ag(1, "agente-qa-e2e", "Inspector QA", "QA", "#EF4444", "QA", @"D:\Proyectos\Test Proyecto", "", false, 900, 470, "Ala de Alan. QA.");
-            Ag(1, "agente-estratega-ia", "Estratega IA", "Estratega", "#F59E0B", "Estratega", @"D:\Proyectos", "", false, 1030, 470, "Oficina de Alan.");
-            Ag(2, "agente-geoconecta", "Ing. GeoConecta", "Geo", "#10B981", "GeoConecta", @"C:\AgenteConecta\Conecta\GeoConecta", "GCIA", true, 100, 310, "GeoConecta solo lectura. No se abre para escribir.");
-            Ag(2, "agente-conectanegocios", "Ing. Negocios", "Negocios", "#3B82F6", "Negocios", @"C:\AgenteConecta\Conecta\ConectaNegocios", "CNIA", false, 230, 310, "Ala de Magdaleno. ConectaNegocios.");
-            Ag(2, "agente-conectalanding", "Esp. Landing", "Landing", "#EC4899", "Landing", @"C:\AgenteConecta\Conecta\LandingPages", "", false, 360, 310, "Ala de Magdaleno. Landing.");
-            Ag(2, "agente-conectacontrol", "Ing. Control", "Control", "#0EA5E9", "Control", @"C:\AgenteConecta\Conecta\ConectaControl", "", false, 100, 460, "Conecta Control.");
-            Ag(2, "agente-santiagoia", "Ing. SantiagoIA", "Santiago", "#8B5CF6", "Santiago", @"C:\AgenteConecta\Conecta\SantiagoConectaIA", "SCIA", false, 230, 460, "Santiago de la oficina de Magdaleno.");
-            Ag(2, "agente-estratega-ia", "Estratega IA", "Estratega", "#F59E0B", "Estratega", @"C:\AgenteConecta\Metodologia", "", false, 360, 460, "Raíz C:\\AgenteConecta.");
-            Ag(2, "agente-qa-e2e", "Inspector QA", "QA", "#EF4444", "QA", @"C:\AgenteConecta\E2E", "", false, 150, 590, "E2E (e2e y e2e-admin).");
-            Ag(2, "agente-plantilla", "Ing. Plantilla", "Plantilla", "#14B8A6", "Plantilla", @"C:\AgenteConecta\Metodologia\TemplatePWA", "", false, 310, 590, "Metodologia\\TemplatePWA.");
+            // Ala Este (Alan - Mega Campus 1600x1060: Suites Back + Front + Landing espaciadas)
+            Ag(1, "agente-geoconecta", "Ing. GeoConecta Back", "GCIA · API/Worker", "#10B981", "GeoConecta", @"D:\Proyectos\GeoConecta", "GCIA", false, 1132, 318, "Depto GeoConecta Backend & Worker GPS.");
+            Ag(1, "agente-geoconecta-front", "Esp. GeoConecta Front", "Visor GPS · UI", "#34D399", "GeoConecta", @"D:\Proyectos\GeoConecta", "GCIA", false, 1308, 318, "Depto GeoConecta Visor Público & Movilidad.");
+            Ag(1, "agente-miradorlanding", "Esp. Mirador Landing", "CRO · WhatsApp B2B", "#F27A1A", "landing-mirador-prod", @"D:\Proyectos\landing-mirador-prod", "AMIA", false, 1484, 318, "Depto Aguas Mirador · Landing Comercial.");
+            Ag(1, "agente-conectanegocios", "Ing. Negocios Back", "CNIA · API/Admin", "#3B82F6", "ConectaNegocios", @"D:\Proyectos\ConectaNegocios", "CNIA", false, 1132, 432, "Depto ConectaNegocios Backend & Admin.");
+            Ag(1, "agente-conectanegocios-front", "Esp. Negocios Front", "SharedUI · MAUI", "#8B5CF6", "ConectaNegocios", @"D:\Proyectos\ConectaNegocios", "CNIA", false, 1308, 432, "Depto ConectaNegocios SharedUI, Client y MAUI.");
+            Ag(1, "agente-conectalanding", "Esp. Negocios Landing", "CRO · SEO", "#EC4899", "Repo Conecta Negocios Landing", @"D:\Proyectos\Repo Conecta Negocios Landing", "", false, 1484, 432, "Depto ConectaNegocios Landing Marketing.");
+            Ag(1, "agente-santiagoia", "Ing. Santiago Back", "SCIA · API/IA", "#7C3AED", "SANTIAGOIA", @"D:\Proyectos\SANTIAGOIA", "SCIA", false, 1132, 546, "Depto Santiago Conecta Backend, IA y WhatsApp.");
+            Ag(1, "agente-santiagoia-front", "Esp. Santiago Front", "SharedUI · MAUI", "#F472B6", "SANTIAGOIA", @"D:\Proyectos\SANTIAGOIA", "SCIA", false, 1308, 546, "Depto Santiago Conecta UI Ciudadana & MAUI.");
+            Ag(1, "agente-oficinaia", "Ing. OficinaIA", "Campus 3D · OFIA", "#06B6D4", "OficinaIA", @"D:\Proyectos\OficinaIA", "OFIA", false, 1484, 546, "Arquitectura en tiempo real de Conecta Software Oficina.");
+            Ag(1, "agente-qa-e2e", "Inspector QA E2E", "Playwright · QA", "#EF4444", "Test Proyecto", @"D:\Proyectos\Test Proyecto", "", false, 1132, 646, "Certificación automatizada Playwright E2E.");
+            Ag(1, "agente-estratega-ia", "Estratega IA", "Arquitecto 10x", "#F59E0B", "Transversal", @"D:\Proyectos", "", false, 1484, 646, "Investigación UX, Producto y Arquitectura IA.");
+
+            // Ala Oeste (Magdaleno - Mega Campus 1600x1060: Suites Back + Front + Landing espaciadas)
+            Ag(2, "agente-geoconecta", "Ing. GeoConecta Back", "GCIA · Lectura", "#10B981", "GeoConecta", @"C:\AgenteConecta\Conecta\GeoConecta", "GCIA", true, 116, 318, "GeoConecta solo lectura.");
+            Ag(2, "agente-geoconecta-front", "Esp. GeoConecta Front", "Visor GPS · UI", "#34D399", "GeoConecta", @"C:\AgenteConecta\Conecta\GeoConecta", "GCIA", true, 292, 318, "Visor GeoConecta.");
+            Ag(2, "agente-conectacontrol", "Ing. Control", "Control · Core", "#0EA5E9", "ConectaControl", @"C:\AgenteConecta\Conecta\ConectaControl", "", false, 468, 318, "Conecta Control.");
+            Ag(2, "agente-conectanegocios", "Ing. Negocios Back", "CNIA · API/Admin", "#3B82F6", "ConectaNegocios", @"C:\AgenteConecta\Conecta\ConectaNegocios", "CNIA", false, 116, 432, "Depto ConectaNegocios Backend.");
+            Ag(2, "agente-conectanegocios-front", "Esp. Negocios Front", "SharedUI · MAUI", "#8B5CF6", "ConectaNegocios", @"C:\AgenteConecta\Conecta\ConectaNegocios", "CNIA", false, 292, 432, "Depto ConectaNegocios SharedUI & MAUI.");
+            Ag(2, "agente-conectalanding", "Esp. Negocios Landing", "Landing · CRO", "#EC4899", "ConectaNegociosFrontPage", @"C:\AgenteConecta\Conecta\LandingPages", "", false, 468, 432, "Landing ConectaNegocios.");
+            Ag(2, "agente-santiagoia", "Ing. Santiago Back", "SCIA · API/IA", "#7C3AED", "SantiagoConectaIA", @"C:\AgenteConecta\Conecta\SantiagoConectaIA", "SCIA", false, 116, 546, "Depto Santiago Conecta Backend.");
+            Ag(2, "agente-santiagoia-front", "Esp. Santiago Front", "SharedUI · MAUI", "#F472B6", "SantiagoConectaIA", @"C:\AgenteConecta\Conecta\SantiagoConectaIA", "SCIA", false, 292, 546, "Depto Santiago Conecta Front & MAUI.");
+            Ag(2, "agente-miradorlanding", "Esp. Mirador Landing", "CRO · WhatsApp B2B", "#F27A1A", "ElMiradorLanding", @"C:\AgenteConecta\Conecta\ElMiradorLanding", "AMIA", false, 468, 546, "Depto Aguas Mirador · Landing Comercial.");
+            Ag(2, "agente-qa-e2e", "Inspector QA E2E", "Playwright · QA", "#EF4444", "E2E", @"C:\AgenteConecta\E2E", "", false, 116, 646, "E2E y e2e-admin.");
+            Ag(2, "agente-plantilla", "Ing. Plantilla", "TemplatePWA", "#14B8A6", "TemplatePWA", @"C:\AgenteConecta\Metodologia\TemplatePWA", "", false, 292, 646, "Molde oficial Engrama.");
+            Ag(2, "agente-estratega-ia", "Estratega IA", "Arquitecto 10x", "#F59E0B", "Transversal", @"C:\AgenteConecta\Metodologia", "", false, 468, 646, "Arquitectura e Innovación IA.");
             AsegurarAgentesIncubadoraYDepartamentosEnMemoria();
         }
 
@@ -399,7 +411,8 @@ namespace OficinaIA.API.Services
         {
             foreach (var ofi in new[] { 1, 2 })
             {
-                if (!_agentes.Any(a => a.iIdOficina == ofi && a.vchCodigoAgente == "agente-incubadora"))
+                var inc = _agentes.FirstOrDefault(a => a.iIdOficina == ofi && a.vchCodigoAgente == "agente-incubadora");
+                if (inc == null)
                 {
                     _agentes.Add(new OfiaAgenteEstado
                     {
@@ -412,18 +425,25 @@ namespace OficinaIA.API.Services
                         nvchProyectoObjetivo = "Incubadora Backend & PWA",
                         nvchRutaRepositorio = ofi == 1 ? @"D:\Proyectos\PlantillaPWA" : @"C:\AgenteConecta\Metodologia\TemplatePWA",
                         vchZonaActual = "ZONA_INCUBADORA",
-                        iCubiculoX = 498,
-                        iCubiculoY = 82,
-                        iPosX = 498,
-                        iPosY = 82,
+                        iCubiculoX = 688,
+                        iCubiculoY = 148,
+                        iPosX = 688,
+                        iPosY = 148,
                         vchEstadoAnimacion = "TYPING",
                         nvchPensamientoActual = "Listo en la Incubadora para entrevistarte y fundar nuevos proyectos Backend + Admin PWA.",
                         bAutonomoActivo = false,
                         iMotivacion = 100
                     });
                 }
+                else
+                {
+                    inc.iCubiculoX = 688;
+                    inc.iCubiculoY = 148;
+                    inc.vchZonaActual = "ZONA_INCUBADORA";
+                }
 
-                if (!_agentes.Any(a => a.iIdOficina == ofi && a.vchCodigoAgente == "agente-frontend-maui"))
+                var fMaui = _agentes.FirstOrDefault(a => a.iIdOficina == ofi && a.vchCodigoAgente == "agente-frontend-maui");
+                if (fMaui == null)
                 {
                     _agentes.Add(new OfiaAgenteEstado
                     {
@@ -436,15 +456,21 @@ namespace OficinaIA.API.Services
                         nvchProyectoObjetivo = "SharedUI + Web + MAUI",
                         nvchRutaRepositorio = ofi == 1 ? @"D:\Proyectos\SANTIAGOIA" : @"C:\AgenteConecta\Conecta\SantiagoConectaIA",
                         vchZonaActual = "ZONA_INCUBADORA",
-                        iCubiculoX = 602,
-                        iCubiculoY = 82,
-                        iPosX = 602,
-                        iPosY = 82,
+                        iCubiculoX = 912,
+                        iCubiculoY = 148,
+                        iPosX = 912,
+                        iPosY = 148,
                         vchEstadoAnimacion = "TYPING",
                         nvchPensamientoActual = "Especialista SharedUI + Web + App Móvil MAUI (1 cambio = Web + Móvil lista).",
                         bAutonomoActivo = false,
                         iMotivacion = 100
                     });
+                }
+                else
+                {
+                    fMaui.iCubiculoX = 912;
+                    fMaui.iCubiculoY = 148;
+                    fMaui.vchZonaActual = "ZONA_INCUBADORA";
                 }
             }
 
@@ -559,6 +585,8 @@ namespace OficinaIA.API.Services
             }
         }
 
+        public void LatidoSoloMemoria(int iIdOficina, string host) => Latido(iIdOficina, host, null);
+
         public async Task LatidoLocalAsync(int iIdOficina, string host)
         {
             var cs = OfiaCampusSql.Cadena(_config);
@@ -569,7 +597,6 @@ namespace OficinaIA.API.Services
                 await OfiaCampusSql.LatidoOficinaAsync(cs, iIdOficina, host);
                 await OfiaCampusSql.SincronizarZonasAgentesAsync(cs, iIdOficina);
                 await OfiaCampusSql.SincronizarZonasAgentesAsync(cs, iIdOficina == 2 ? 1 : 2);
-                _huellaSql = null;
             }
             catch
             {

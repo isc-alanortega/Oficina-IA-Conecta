@@ -61,8 +61,30 @@ namespace OficinaIA.API.Services
         private static string ArchivoSesiones(int oficina) =>
             Path.Combine(CarpetaIncubadora(oficina), "sesiones.json");
 
+        private static List<OfiaDepartamentoProyecto>? _cacheDeptos;
+        private static DateTime _cacheDeptosExpiraUtc = DateTime.MinValue;
+        private static List<OfiaSesionIncubacion>? _cacheSesiones;
+        private static DateTime _cacheSesionesExpiraUtc = DateTime.MinValue;
+
+        public static void InvalidarCacheIncubadora()
+        {
+            lock (_fileLock)
+            {
+                _cacheDeptos = null;
+                _cacheDeptosExpiraUtc = DateTime.MinValue;
+                _cacheSesiones = null;
+                _cacheSesionesExpiraUtc = DateTime.MinValue;
+            }
+        }
+
         public static List<OfiaDepartamentoProyecto> ObtenerDepartamentos(IConfiguration config)
         {
+            lock (_fileLock)
+            {
+                if (_cacheDeptos != null && DateTime.UtcNow < _cacheDeptosExpiraUtc)
+                    return _cacheDeptos.ToList();
+            }
+
             var ofi = OfiaPcLocal.Id(config);
             var lista = LeerJsonSeguro<List<OfiaDepartamentoProyecto>>(ArchivoDepartamentos(ofi)) ?? new List<OfiaDepartamentoProyecto>();
             var cs = OfiaCampusSql.Cadena(config);
@@ -80,14 +102,31 @@ namespace OficinaIA.API.Services
                 }
                 catch { }
             }
-            return lista.Where(d => d.bActivo).OrderBy(d => d.iIdDepartamento).ToList();
+            var activos = lista.Where(d => d.bActivo).OrderBy(d => d.iIdDepartamento).ToList();
+            lock (_fileLock)
+            {
+                _cacheDeptos = activos;
+                _cacheDeptosExpiraUtc = DateTime.UtcNow.AddSeconds(30);
+            }
+            return activos.ToList();
         }
 
         public static List<OfiaSesionIncubacion> ObtenerSesiones(IConfiguration config)
         {
+            lock (_fileLock)
+            {
+                if (_cacheSesiones != null && DateTime.UtcNow < _cacheSesionesExpiraUtc)
+                    return _cacheSesiones.ToList();
+            }
             var ofi = OfiaPcLocal.Id(config);
             var lista = LeerJsonSeguro<List<OfiaSesionIncubacion>>(ArchivoSesiones(ofi)) ?? new List<OfiaSesionIncubacion>();
-            return lista.OrderByDescending(s => s.dtActualizacion).Take(25).ToList();
+            var ordenadas = lista.OrderByDescending(s => s.dtActualizacion).Take(25).ToList();
+            lock (_fileLock)
+            {
+                _cacheSesiones = ordenadas;
+                _cacheSesionesExpiraUtc = DateTime.UtcNow.AddSeconds(15);
+            }
+            return ordenadas.ToList();
         }
 
         public static async Task<OfiaSesionIncubacion> IniciarSesionAsync(
@@ -176,6 +215,7 @@ namespace OficinaIA.API.Services
 
             sesiones.Add(sesion);
             GuardarJsonSeguro(ArchivoSesiones(ofiLocal), sesiones);
+            InvalidarCacheIncubadora();
             await SincronizarSesionSqlOpcionalAsync(config, sesion);
             return sesion;
         }
@@ -213,6 +253,7 @@ namespace OficinaIA.API.Services
             sesion.dtActualizacion = DateTime.UtcNow;
 
             GuardarJsonSeguro(ArchivoSesiones(ofiLocal), sesiones);
+            InvalidarCacheIncubadora();
             await SincronizarSesionSqlOpcionalAsync(config, sesion);
             return (true, "Decisión registrada en el Acta Constitutiva.", sesion);
         }
@@ -239,6 +280,7 @@ namespace OficinaIA.API.Services
             sesion.dtActualizacion = DateTime.UtcNow;
 
             GuardarJsonSeguro(ArchivoSesiones(ofiLocal), sesiones);
+            InvalidarCacheIncubadora();
             await SincronizarSesionSqlOpcionalAsync(config, sesion);
             return (true, "Acta Constitutiva actualizada.", sesion);
         }
@@ -458,8 +500,17 @@ namespace OficinaIA.API.Services
             var ofiSede = acta.iIdOficinaSede is 1 or 2 ? acta.iIdOficinaSede : ofiLocal;
             var raizLocal = ofiLocal == 2 ? @"C:\AgenteConecta\Conecta" : @"D:\Proyectos";
             var repoDestino = Path.Combine(raizLocal, pascal);
-            if (Directory.Exists(repoDestino) && Directory.EnumerateFileSystemEntries(repoDestino).Any())
-                return (false, $"La carpeta `{repoDestino}` ya existe en disco. Usa un nombre nuevo para no sobrescribir un proyecto existente.", null, new List<OfiaAgenteEstado>());
+            if (Directory.Exists(repoDestino))
+            {
+                // Si solo quedó un intento fallido previo (únicamente carpeta .git sin archivos de proyecto), limpiarlo de forma segura
+                var entradasReales = Directory.EnumerateFileSystemEntries(repoDestino)
+                    .Where(e => !string.Equals(Path.GetFileName(e), ".git", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                if (entradasReales.Count > 0)
+                    return (false, $"La carpeta `{repoDestino}` ya existe en disco con código activo. Usa un nombre nuevo para no sobrescribir un proyecto existente.", null, new List<OfiaAgenteEstado>());
+
+                EliminarDirectorioSeguro(repoDestino);
+            }
 
             var plantillaOrigen = BuscarPlantillaTemplatePwa(ofiLocal);
             if (plantillaOrigen == null)
@@ -501,12 +552,12 @@ namespace OficinaIA.API.Services
                 await EjecutarProcesoAsync("git", new[] { "commit", "-m", $"chore: fundacion inicial de {pascal} ({esquema}) desde Incubadora Engrama" }, repoDestino, 30, ct);
 
                 Directory.CreateDirectory(raizWorktrees);
-                if (Directory.Exists(wtBack)) try { Directory.Delete(wtBack, true); } catch { }
+                EliminarDirectorioSeguro(wtBack);
                 await EjecutarProcesoAsync("git", new[] { "-C", repoDestino, "worktree", "add", "--force", wtBack, "-b", $"worktree/{slug}" }, repoDestino, 30, ct);
 
                 if (acta.bIncluyeFrontendMaui && !string.IsNullOrWhiteSpace(wtFront))
                 {
-                    if (Directory.Exists(wtFront)) try { Directory.Delete(wtFront, true); } catch { }
+                    EliminarDirectorioSeguro(wtFront);
                     await EjecutarProcesoAsync("git", new[] { "-C", repoDestino, "worktree", "add", "--force", wtFront, "-b", $"worktree/{slug}-front" }, repoDestino, 30, ct);
                 }
 
@@ -581,6 +632,7 @@ namespace OficinaIA.API.Services
                 var todosDeptos = LeerJsonSeguro<List<OfiaDepartamentoProyecto>>(ArchivoDepartamentos(ofiLocal)) ?? new List<OfiaDepartamentoProyecto>();
                 todosDeptos.Add(nuevoDepto);
                 GuardarJsonSeguro(ArchivoDepartamentos(ofiLocal), todosDeptos);
+                InvalidarCacheIncubadora();
 
                 var nuevosAgentes = ConstruirAgentesDepartamento(nuevoDepto, ofiLocal);
                 await PersistirDepartamentoYAgentesSqlOpcionalAsync(config, nuevoDepto, nuevosAgentes);
@@ -597,15 +649,20 @@ namespace OficinaIA.API.Services
                     dtFecha = DateTime.UtcNow
                 });
                 GuardarJsonSeguro(ArchivoSesiones(ofiLocal), sesiones);
+                InvalidarCacheIncubadora();
                 await SincronizarSesionSqlOpcionalAsync(config, sesion);
 
                 return (true, $"Departamento {pascal} ({esquema}) creado desde cero, compilado con 0 errores e inaugurado en el campus 3D.", nuevoDepto, nuevosAgentes);
             }
             catch (Exception ex)
             {
-                try { if (Directory.Exists(wtBack)) Directory.Delete(wtBack, true); } catch { }
-                try { if (!string.IsNullOrWhiteSpace(wtFront) && Directory.Exists(wtFront)) Directory.Delete(wtFront, true); } catch { }
-                try { if (Directory.Exists(repoDestino)) Directory.Delete(repoDestino, true); } catch { }
+                if (Directory.Exists(repoDestino))
+                {
+                    try { await EjecutarProcesoAsync("git", new[] { "-C", repoDestino, "worktree", "prune" }, repoDestino, 10, CancellationToken.None); } catch { }
+                }
+                EliminarDirectorioSeguro(wtBack);
+                if (!string.IsNullOrWhiteSpace(wtFront)) EliminarDirectorioSeguro(wtFront);
+                EliminarDirectorioSeguro(repoDestino);
                 return (false, $"Se revirtió la creación para no dejar archivos incompletos: {ex.Message}", null, new List<OfiaAgenteEstado>());
             }
         }
@@ -615,42 +672,42 @@ namespace OficinaIA.API.Services
             List<OfiaDepartamentoProyecto> existentesEnAla,
             bool suiteDoble)
         {
-            // Cada fila en el Bulevar Sur mide 196px de alto (roomH = 178 + pasillo 18px), iniciando en Y = 644.
-            // Ala Magdaleno (Oeste): x = 16..440 (eje central de pasillo x = 228).
-            // Ala Alan (Este):       x = 660..1084 (eje central de pasillo x = 872).
-            int baseX = oficinaSede == 2 ? 16 : 660;
+            // Mega Campus Remodelado (1600 x 1060):
+            // Bulevar Sur de nuevos departamentos inicia en Y = 1056 (debajo de la Gran Sala de Videojuegos).
+            // Ala Magdaleno (Oeste): x = 24..560 (ancho 536, eje central x = 292).
+            // Ala Alan (Este):       x = 1040..1576 (ancho 536, eje central x = 1308).
+            int baseX = oficinaSede == 2 ? 24 : 1040;
+            const int startY = 1056;
+            const int rowPitch = 212;
 
             if (suiteDoble)
             {
-                // Suite Doble ocupa todo el ancho del ala (w = 424) con puerta central en x = 228 / x = 872
-                // Estación Izquierda = Backend + Admin PWA; Estación Derecha = Frontend SharedUI + MAUI
                 int filaLibre = 0;
-                while (existentesEnAla.Any(d => Math.Abs(d.iRoomY - (644 + filaLibre * 196)) < 20))
+                while (existentesEnAla.Any(d => Math.Abs(d.iRoomY - (startY + filaLibre * rowPitch)) < 24))
                     filaLibre++;
 
-                int ry = 644 + filaLibre * 196;
-                int deskBackX = oficinaSede == 2 ? 114 : 758;
-                int deskFrontX = oficinaSede == 2 ? 342 : 986;
-                return (baseX, ry, 424, 178, deskBackX, ry + 96, deskFrontX, ry + 96);
+                int ry = startY + filaLibre * rowPitch;
+                int deskBackX = oficinaSede == 2 ? 164 : 1180;
+                int deskFrontX = oficinaSede == 2 ? 420 : 1436;
+                return (baseX, ry, 536, 188, deskBackX, ry + 104, deskFrontX, ry + 104);
             }
             else
             {
-                // Sala Simple ocupa media ala (w = 196), permitiendo 2 salas simples en la misma fila a ambos lados del pasillo
                 for (int fila = 0; fila < 50; fila++)
                 {
-                    int ry = 644 + fila * 196;
-                    var enFila = existentesEnAla.Where(d => Math.Abs(d.iRoomY - ry) < 20).ToList();
-                    if (enFila.Any(d => d.iRoomW > 250)) continue;
+                    int ry = startY + fila * rowPitch;
+                    var enFila = existentesEnAla.Where(d => Math.Abs(d.iRoomY - ry) < 24).ToList();
+                    if (enFila.Any(d => d.iRoomW > 300)) continue;
 
                     int leftX = baseX;
-                    int rightX = baseX + 228;
-                    if (enFila.All(d => Math.Abs(d.iRoomX - leftX) > 20))
-                        return (leftX, ry, 196, 178, leftX + 98, ry + 96, 0, 0);
-                    if (enFila.All(d => Math.Abs(d.iRoomX - rightX) > 20))
-                        return (rightX, ry, 196, 178, rightX + 98, ry + 96, 0, 0);
+                    int rightX = baseX + 280;
+                    if (enFila.All(d => Math.Abs(d.iRoomX - leftX) > 24))
+                        return (leftX, ry, 256, 188, leftX + 128, ry + 104, 0, 0);
+                    if (enFila.All(d => Math.Abs(d.iRoomX - rightX) > 24))
+                        return (rightX, ry, 256, 188, rightX + 128, ry + 104, 0, 0);
                 }
-                int fallbackY = 644 + existentesEnAla.Count * 196;
-                return (baseX, fallbackY, 196, 178, baseX + 98, fallbackY + 96, 0, 0);
+                int fallbackY = startY + existentesEnAla.Count * rowPitch;
+                return (baseX, fallbackY, 256, 188, baseX + 128, fallbackY + 104, 0, 0);
             }
         }
 
@@ -787,10 +844,16 @@ namespace OficinaIA.API.Services
 
             CopiarDir(origenTemplatePwa, slnDirDestino);
 
-            // Copiar reglas y guías base desde el padre de TemplatePWA si existen (AGENTS.md, GEMINI.md, FRONTEND_SHAREDUI_MAUI.md, .gitignore)
+            // Copiar EngramaCoreStandar y guías base desde el padre de TemplatePWA si existen (AGENTS.md, GEMINI.md, FRONTEND_SHAREDUI_MAUI.md, .gitignore)
             var padrePlantilla = Directory.GetParent(origenTemplatePwa)?.FullName;
             if (!string.IsNullOrWhiteSpace(padrePlantilla) && Directory.Exists(padrePlantilla))
             {
+                var srcEngramaCore = Path.Combine(padrePlantilla, "EngramaCoreStandar");
+                if (Directory.Exists(srcEngramaCore))
+                {
+                    CopiarDir(srcEngramaCore, Path.Combine(repoRaizDestino, "EngramaCoreStandar"));
+                }
+
                 foreach (var doc in new[] { ".gitignore", "AGENTS.md", "GEMINI.md", "FRONTEND_SHAREDUI_MAUI.md" })
                 {
                     var srcDoc = Path.Combine(padrePlantilla, doc);
@@ -1823,6 +1886,20 @@ ELSE
         {
             if (!lista.Contains(valor, StringComparer.OrdinalIgnoreCase))
                 lista.Add(valor);
+        }
+
+        private static void EliminarDirectorioSeguro(string? dirPath)
+        {
+            if (string.IsNullOrWhiteSpace(dirPath) || !Directory.Exists(dirPath)) return;
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(dirPath, "*", SearchOption.AllDirectories))
+                {
+                    try { File.SetAttributes(file, FileAttributes.Normal); } catch { }
+                }
+                Directory.Delete(dirPath, true);
+            }
+            catch { }
         }
 
         private static string Recortar(string? s, int max) =>

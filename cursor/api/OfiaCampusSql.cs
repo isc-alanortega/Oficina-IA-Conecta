@@ -42,10 +42,9 @@ DECLARE @qaHash VARCHAR(60) = CONCAT(
 
 SELECT CONCAT(
     CAST((SELECT COUNT(*) FROM OFIA.Oficina) AS varchar(20)), '|',
-    ISNULL(CONVERT(varchar(23), (SELECT MAX(dtUltimoLatido) FROM OFIA.Oficina), 121), ''), '|',
+    CAST((SELECT COUNT(*) FROM OFIA.Oficina WHERE dtUltimoLatido > DATEADD(SECOND, -65, SYSUTCDATETIME())) AS varchar(10)), '|',
     CAST((SELECT COUNT(*) FROM OFIA.AgenteEstado) AS varchar(20)), '|',
-    ISNULL(CONVERT(varchar(23), (SELECT MAX(dtUltimoLatido) FROM OFIA.AgenteEstado), 121), ''), '|',
-    CAST(ISNULL((SELECT CHECKSUM_AGG(BINARY_CHECKSUM(iIdAgente, vchZonaActual, vchEstadoAnimacion)) FROM OFIA.AgenteEstado), 0) AS varchar(20)), '|',
+    CAST(ISNULL((SELECT CHECKSUM_AGG(BINARY_CHECKSUM(iIdAgente, vchZonaActual, vchEstadoAnimacion, iCubiculoX, iCubiculoY, CHECKSUM(ISNULL(nvchPensamientoActual, N'')))) FROM OFIA.AgenteEstado), 0) AS varchar(20)), '|',
     CAST((SELECT COUNT(*) FROM OFIA.Propuesta) AS varchar(20)), '|',
     ISNULL(CONVERT(varchar(23), (SELECT MAX(ISNULL(dtFinEjecucion, ISNULL(dtDecisionPatron, dtCreacion))) FROM OFIA.Propuesta), 121), ''), '|',
     CAST(ISNULL((SELECT CHECKSUM_AGG(BINARY_CHECKSUM(iIdPropuesta, vchEstatus, bCompilacionExitosa, LEN(ISNULL(nvchPlanMaestroMarkdown, N'')), CHECKSUM(LEFT(ISNULL(nvchRutaArchivoPlan, N''), 240)), CHECKSUM(LEFT(ISNULL(nvchNotaPatron, N''), 300)))) FROM OFIA.Propuesta), 0) AS varchar(20)), '|',
@@ -764,6 +763,7 @@ FROM OFIA.AgenteEstado a
 CROSS APPLY (
     SELECT
         CASE
+            WHEN a.vchCodigoAgente IN ('agente-incubadora', 'agente-frontend-maui') THEN 'ZONA_INCUBADORA'
             WHEN a.vchCodigoAgente = 'agente-estratega-ia' AND @hayPlaneando = 1 THEN 'SALA_JUNTAS'
             WHEN a.vchCodigoAgente = 'agente-qa-e2e' AND @hayQa = 1 THEN 'ZONA_QA'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'PLANEANDO') THEN 'SALA_JUNTAS'
@@ -771,9 +771,11 @@ CROSS APPLY (
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus IN ('APROBADO_EN_COLA','PROGRAMANDO_WORKTREE','CORRIGIENDO_ERRORES')) THEN 'CUBICULO'
             WHEN EXISTS (SELECT 1 FROM OFIA.Mensaje m WHERE m.iIdAgenteDestino = a.iIdAgente AND m.iIdPropuesta IS NOT NULL AND m.bLeido = 0 AND m.nvchTexto LIKE N'[QA1|Q|%') THEN 'OFICINA_PATRON'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus IN ('PENDIENTE_FIRMA_PATRON','ENTREGANDO_REPORTE','EN_REVISION_PATRON')) THEN 'OFICINA_PATRON'
+            WHEN a.vchZonaActual LIKE 'DEPTO_%' THEN a.vchZonaActual
             ELSE 'SALA_VIDEOJUEGOS'
         END AS zona,
         CASE
+            WHEN a.vchCodigoAgente IN ('agente-incubadora', 'agente-frontend-maui') THEN 'TYPING'
             WHEN a.vchCodigoAgente = 'agente-estratega-ia' AND @hayPlaneando = 1 THEN 'MEETING'
             WHEN a.vchCodigoAgente = 'agente-qa-e2e' AND @hayQa = 1 THEN 'QA_TESTING'
             WHEN EXISTS (SELECT 1 FROM OFIA.Propuesta p WHERE p.iIdAgenteAutor = a.iIdAgente AND p.vchEstatus = 'PLANEANDO') THEN 'MEETING'

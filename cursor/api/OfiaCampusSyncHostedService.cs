@@ -38,11 +38,18 @@ namespace OficinaIA.API.Services
             _log.LogInformation("Sync OFIA en la oficina local {Oficina}.", oficina);
             var rutasMagSincronizadas = false;
 
+            var tick = 0;
+
             while (!stoppingToken.IsCancellationRequested)
             {
                 try
                 {
-                    await _store.LatidoLocalAsync(oficina, Environment.MachineName);
+                    // Latido ligero en memoria siempre; persistencia de latido en SQL solo cada 16s sin invalidar caché completa
+                    if (tick % 4 == 0)
+                        await _store.LatidoLocalAsync(oficina, Environment.MachineName);
+                    else
+                        _store.LatidoSoloMemoria(oficina, Environment.MachineName);
+
                     await OfiaConsultaAgenteService.ProcesarConsultasPendientesAsync(_config, _store, EmitirAsync, stoppingToken);
                     if (await _store.RefrescarSiCambioAsync())
                         await EmitirAsync();
@@ -58,16 +65,16 @@ namespace OficinaIA.API.Services
                     _log.LogWarning("Sync OFIA no pudo refrescar: {Mensaje}", ex.Message);
                 }
 
+                tick++;
                 await Task.Delay(TimeSpan.FromSeconds(4), stoppingToken);
             }
         }
 
         private async Task EmitirAsync()
         {
-            await _hub.Clients.Group("ofia-1").SendAsync("SnapshotOficina", _store.Build(1, false, 24));
-            await _hub.Clients.Group("ofia-2").SendAsync("SnapshotOficina", _store.Build(2, false, 24));
-            await _hub.Clients.Group("ofia-todas").SendAsync("SnapshotOficina", _store.Build(0, true, 24));
-            await _hub.Clients.All.SendAsync("SnapshotOficina", _store.Build(0, true, 24));
+            // Construir una sola vez el snapshot de campus y enviarlo sin duplicar con Clients.All
+            var snapCampus = _store.Build(0, true, 24);
+            await _hub.Clients.Group("ofia-todas").SendAsync("SnapshotOficina", snapCampus);
         }
     }
 }
